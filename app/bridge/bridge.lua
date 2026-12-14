@@ -305,7 +305,15 @@ end
 
 -- The ring PoB draws around a socket that holds a jewel with a radius: outer and inner radius, in tree units (PoB's own sizes).
 -- PoB draws it only on an allocated socket (PassiveTreeView.lua: "if node.alloc ... if pHasRadius").
+-- PoB also draws a ring around each allocated keystone when a passive lets the build allocate in the radius of keystones (Oracle's Entwined Realities).
 local function jewelRingOf(id, n)
+	if n.type == "Keystone" and n.alloc then
+		for _, effect in ipairs(build.spec.intuitiveLeapLikeNodes) do
+			if effect.from == "Keystone" then
+				return { outer = build.data.jewelRadius[effect.radiusIndex].outer * build.data.gameConstants["PassiveTreeJewelDistanceMultiplier"], inner = 0 }
+			end
+		end
+	end
 	if n.type ~= "Socket" or n.name == "Charm Socket" or n.alloc ~= true then return nil end
 	local _, jewel = build.itemsTab:GetSocketAndJewelForNodeID(id)
 	if not jewel or not jewel.jewelRadiusIndex then return nil end

@@ -102,7 +102,8 @@ const TreeCanvas = (() => {
     const batches = new Map(); // colour -> { used, list }
     for (const [a, b] of state.links) {
       if (a.ascendancy) continue;
-      const used = !!(a.allocated && b.allocated);
+      // Two nodes of different weapon sets are not joined, as in PoB.
+      const used = a.allocated && b.allocated && (!a.weaponSet || !b.weaponSet || a.weaponSet === b.weaponSet);
       const set = used ? (a.weaponSet || b.weaponSet) : 0;
       const color = STYLE.color.weaponSet[set] || (used ? STYLE.color.linkAllocated : STYLE.color.linkFree);
       if (!batches.has(color)) batches.set(color, { used, list: [] });
