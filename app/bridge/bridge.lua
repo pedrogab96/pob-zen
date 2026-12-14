@@ -268,7 +268,7 @@ local function state()
 	raiseEnginePrompt()
 	-- Keys are the wire names the screen reads.
 	return {
-		name = lastName, xml = lastXml, level = build.characterLevel, class = spec.curClassName, ascendancy = spec.curAscendClassName,
+		name = lastName, xml = lastXml, importHash = build.importTab.lastCharacterHash, level = build.characterLevel, class = spec.curClassName, ascendancy = spec.curAscendClassName,
 		attributes = { Strength = env.player.output.Str, Dexterity = env.player.output.Dex, Intelligence = env.player.output.Int },
 		gemRequirements = gemRequirements(),
 		points = points, weaponSets = build.itemsTab:GetWeaponSetCount(), treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
@@ -351,6 +351,7 @@ end
 
 -- Starts a new build from a character of the game's website (the text is the "character" part of its answer).
 -- The engine's own importer does the work (loadBuildFromJSON). If it fails, the last good build is loaded again.
+-- p.who is the character's name; its hash is saved in the build (lastCharacterHash, as Path of Building does) so the build can be updated from the game later.
 function commands.character_import(p)
 	local previousXml, previousName = lastXml, lastName
 	local ok, e = pcall(function()
@@ -364,6 +365,7 @@ function commands.character_import(p)
 		error("Não consegui importar esse personagem. " .. tostring(e), 0)
 	end
 	lastName = p.name
+	build.importTab.lastCharacterHash = common.sha1(p.who)
 	local r = state()
 	r.lostPassives = lostPassives(r.xml)
 	return r

@@ -16,21 +16,28 @@ sealed class PoeException(string message) : Exception(message);
 /// The password never passes through the app: the person signs in on the website, in the browser.
 /// By default it signs in with the client id of Path of Building (the same sign-in its import uses, so the website shows "Path of Building").
 /// A file in the data folder with another client id replaces it.
+/// To spare the website, the character list is kept in a file for a day, and the same list or character is not asked again right away:
+/// the waits are written in the file too, so closing and opening the app does not skip them.
 /// The access is kept between runs, like Path of Building does, so the person does not sign in every time:
 /// the tokens are written encrypted for this Windows user (DPAPI) and renewed when they expire. Deleting the token file signs out.
 /// </summary>
-sealed class PoeAccount(string settingsFile, string tokenFile)
+sealed class PoeAccount(string settingsFile, string tokenFile, string cacheFile)
 {
     const string Scopes = "account:profile account:characters";
     const string Realm = "poe2";
     const string DefaultClientId = "pob";
     static readonly HttpClient http = new();
     static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(3);
+    static readonly TimeSpan ListLife = TimeSpan.FromHours(24);
+    static readonly TimeSpan AskAgainWait = TimeSpan.FromMinutes(2);
 
     /// <summary>What the website gives after the sign-in: the access, a key to renew it, and when it expires.</summary>
     sealed record Tokens(string Access, string Refresh, DateTimeOffset Expiry);
 
     Tokens? tokens;
+
+    /// <summary>True when an earlier sign-in was saved. It can still be refused later, then the person signs in again.</summary>
+    public bool IsSignedIn => (tokens ??= Load()) != null;
 
     /// <summary>The client id from the settings file, or the default one when the file is missing or empty.</summary>
     string ReadClientId()
@@ -43,19 +50,64 @@ sealed class PoeAccount(string settingsFile, string tokenFile)
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return DefaultClientId; }
     }
 
-    /// <summary>Characters of the account: name, class, level and league of each.</summary>
-    public async Task<JsonArray> ListCharactersAsync()
+    /// <summary>Characters of the account: name, class, level and league of each. From the file while it is fresh, unless a new look is asked and the wait since the last one is over.</summary>
+    public async Task<(JsonArray Characters, DateTimeOffset At)> ListCharactersAsync(bool askAgain)
     {
+        var cache = ReadCache();
+        var at = (DateTimeOffset?)cache["listAt"]?.GetValue<DateTimeOffset>();
+        var characters = cache["characters"] as JsonArray;
+        var age = at == null ? TimeSpan.MaxValue : DateTimeOffset.UtcNow - at.Value;
+        if (characters != null && age < (askAgain ? AskAgainWait : ListLife)) return (characters.DeepClone().AsArray(), at!.Value);
+
         var body = await GetAsync("/character/" + Realm);
         // A copy: a node that belongs to the answer cannot be put inside another message.
-        return ((JsonArray?)JsonNode.Parse(body)?["characters"])?.DeepClone().AsArray() ?? [];
+        var fresh = ((JsonArray?)JsonNode.Parse(body)?["characters"])?.DeepClone().AsArray() ?? [];
+        var now = DateTimeOffset.UtcNow;
+        cache["listAt"] = now;
+        cache["characters"] = fresh.DeepClone();
+        WriteCache(cache);
+        return (fresh, now);
+    }
+
+    /// <summary>The name of the character whose name has this SHA-1 (lowercase hex), among the account's characters. It is how Path of Building remembers the character of a build.</summary>
+    public async Task<string> NameByHashAsync(string hash)
+    {
+        var (characters, _) = await ListCharactersAsync(false);
+        foreach (var c in characters)
+        {
+            var name = (string?)c?["name"];
+            if (name != null && Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(name))).Equals(hash, StringComparison.OrdinalIgnoreCase)) return name;
+        }
+        throw new PoeException("Esse personagem não está na lista da sua conta. Use \"Buscar lista de novo\" em Importar do PoE.");
     }
 
     /// <summary>The "character" part of the answer for one character, as JSON text. It is what the engine's importer reads.</summary>
     public async Task<string> CharacterAsync(string name)
     {
+        var cache = ReadCache();
+        var asked = cache["asked"] as JsonObject ?? new JsonObject();
+        var last = (DateTimeOffset?)asked[name]?.GetValue<DateTimeOffset>();
+        var left = last == null ? TimeSpan.Zero : AskAgainWait - (DateTimeOffset.UtcNow - last.Value);
+        if (left > TimeSpan.Zero) throw new PoeException($"Esse personagem foi buscado há pouco. Espere {(int)Math.Ceiling(left.TotalSeconds)} segundos para buscar de novo.");
+
         var body = await GetAsync("/character/" + Realm + "/" + Uri.EscapeDataString(name));
-        return JsonNode.Parse(body)?["character"]?.ToJsonString() ?? throw new PoeException("O site não devolveu esse personagem.");
+        var character = JsonNode.Parse(body)?["character"]?.ToJsonString() ?? throw new PoeException("O site não devolveu esse personagem.");
+        asked[name] = DateTimeOffset.UtcNow;
+        cache["asked"] = asked;
+        WriteCache(cache);
+        return character;
+    }
+
+    JsonObject ReadCache()
+    {
+        try { return JsonNode.Parse(File.ReadAllText(cacheFile)) as JsonObject ?? new JsonObject(); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new JsonObject(); }
+    }
+
+    void WriteCache(JsonObject cache)
+    {
+        try { File.WriteAllText(cacheFile, cache.ToJsonString()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     async Task<string> GetAsync(string path)

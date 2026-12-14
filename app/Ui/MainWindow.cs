@@ -31,7 +31,7 @@ sealed class MainWindow : Form
         this.initialFile = initialFile;
         screen = new WebScreen(view);
         dialogs = new Dialogs(this);
-        poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"));
+        poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
 
         Text = AppInfo.Title;
         ClientSize = new Size(1360, 860);
@@ -76,11 +76,25 @@ sealed class MainWindow : Form
         router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });
         router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
         router.On("open", _ => BeginInvoke(new Action(ChooseAndOpenBuild)));
-        router.On("poeCharacters", m => _ = AskPoe(async () => new JsonObject { ["type"] = "poeCharacters", ["characters"] = await poe.ListCharactersAsync() }));
+        router.On("poeSession", m => PostToScreen(new JsonObject { ["type"] = "poeSession", ["signedIn"] = poe.IsSignedIn }));
+        router.On("poeCharacters", m => _ = AskPoe(async () =>
+        {
+            var (characters, at) = await poe.ListCharactersAsync((bool?)m["askAgain"] ?? false);
+            return new JsonObject { ["type"] = "poeCharacters", ["characters"] = characters, ["at"] = at.ToUnixTimeMilliseconds() };
+        }));
         router.On("poeCharacter", m =>
         {
             var name = (string)m["name"]!;
             _ = AskPoe(async () => new JsonObject { ["type"] = "poeCharacter", ["name"] = name, ["character"] = await poe.CharacterAsync(name) });
+        });
+        router.On("poeUpdate", m =>
+        {
+            var hash = (string)m["hash"]!;
+            _ = AskPoe(async () =>
+            {
+                var name = await poe.NameByHashAsync(hash);
+                return new JsonObject { ["type"] = "poeUpdated", ["who"] = name, ["character"] = await poe.CharacterAsync(name) };
+            });
         });
         router.On("save", m => BeginInvoke(new Action(() => SaveCopy((string)m["name"]!, (string)m["xml"]!))));
     }

@@ -17,6 +17,8 @@ const Shell = (() => {
     document.body.classList.toggle('busy', calculating);
     byId('status').textContent = calculating ? 'Calculando...' : State.current && State.current.xml !== State.savedXml ? 'Mudanças não salvas' : '';
     byId('open').disabled = byId('open2').disabled = byId('importCode').disabled = byId('importCode2').disabled = byId('importPoe').disabled = byId('importPoe2').disabled = calculating;
+    byId('updatePoe').hidden = !(State.current && State.current.importHash);
+    byId('updatePoe').disabled = calculating;
     byId('undo').disabled = calculating || !State.history.length;
     byId('save').disabled = calculating || !State.current;
   }

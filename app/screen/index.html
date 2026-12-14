@@ -16,6 +16,7 @@
   <button id="open">Abrir build</button>
   <button id="importCode" title="Cole o código que o Path of Building gera em Export">Importar código</button>
   <button id="importPoe" title="Traz um personagem da sua conta do jogo">Importar do PoE</button>
+  <button id="updatePoe" hidden title="Busca de novo este personagem no jogo e troca itens, gemas e passivas. Dá para desfazer.">Atualizar do jogo</button>
   <button id="save" class="strong" disabled>Salvar cópia</button>
 </header>
 <div id="notice" role="alert" hidden><span></span><button id="noticeAction" hidden></button><button id="noticeClose">Fechar</button></div>
@@ -100,7 +101,7 @@
   <h2 id="poeTitle">Importar personagem do Path of Exile 2</h2>
   <p id="poeStatus" class="hint" role="status"></p>
   <select id="poeChars" size="8" aria-label="Personagens da conta" hidden></select>
-  <div class="code-actions"><button id="poeClose">Fechar</button><button id="poeSignIn">Entrar e listar personagens</button><button id="poeGo" class="strong" disabled>Importar</button></div>
+  <div class="code-actions"><button id="poeClose">Fechar</button><button id="poeSignIn">Entrar e listar personagens</button><button id="poeRefresh" hidden>Buscar lista de novo</button><button id="poeGo" class="strong" disabled>Importar</button></div>
 </dialog>
 <dialog id="gemPicker" aria-labelledby="gpTitle"></dialog>
 <footer>Contas feitas pelo motor do Path of Building Community v0.25.0 (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>
