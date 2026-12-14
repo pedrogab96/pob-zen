@@ -1,5 +1,5 @@
 'use strict';
-// Português para o que o motor escreve em inglês. O que faltar aqui aparece em inglês, sem sumir.
+// Portuguese texts for what the engine writes in English. Anything missing here shows up in English, not hidden.
 const LABELS = {
   'Average Hit': 'Dano médio por acerto', 'Average Damage': 'Dano médio', 'Hit DPS': 'DPS dos acertos', 'Combined DPS': 'DPS somado', 'Skill DPS': 'DPS da skill',
   'Full Dot DPS': 'Full DPS só do dano ao longo do tempo', 'Total DoT DPS': 'DPS total ao longo do tempo', 'DoT DPS': 'DPS ao longo do tempo',
@@ -37,10 +37,10 @@ const SLOT_NAMES = {
   'Ring 1': 'Anel 1', 'Ring 2': 'Anel 2', 'Ring 3': 'Anel 3', 'Belt': 'Cinto',
 };
 const RESERVES = [['EnergyShield', 'Energy Shield'], ['Life', 'Vida'], ['Mana', 'Mana'], ['Spirit', 'Spirit'], ['SpiritUnreserved', 'Spirit livre']];
-// nome, cor, proteção e maior golpe
+// Name shown, CSS class (colour), protection id and biggest-hit id
 const DAMAGE_TYPES = [
-  ['Físico', 'fisico', 'PhysicalDamageReduction', 'PhysicalMaximumHitTaken'], ['Fogo', 'fogo', 'FireResist', 'FireMaximumHitTaken'], ['Gelo', 'gelo', 'ColdResist', 'ColdMaximumHitTaken'],
-  ['Raio', 'raio', 'LightningResist', 'LightningMaximumHitTaken'], ['Caos', 'caos', 'ChaosResist', 'ChaosMaximumHitTaken'],
+  ['Físico', 'physical', 'PhysicalDamageReduction', 'PhysicalMaximumHitTaken'], ['Fogo', 'fire', 'FireResist', 'FireMaximumHitTaken'], ['Gelo', 'cold', 'ColdResist', 'ColdMaximumHitTaken'],
+  ['Raio', 'lightning', 'LightningResist', 'LightningMaximumHitTaken'], ['Caos', 'chaos', 'ChaosResist', 'ChaosMaximumHitTaken'],
 ];
 const BODY_SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Amulet', 'Ring 1', 'Ring 2', 'Gloves', 'Belt', 'Boots'];
 const SHORTCUTS = [
@@ -56,6 +56,32 @@ const WARNING_RULES = [
   [/^You have too many ascendancy points allocated$/, 'Há mais pontos de ascendência alocados do que o permitido.'],
   [/^You have too many gems in your (.+) socket group$/, 'Há gems demais no grupo $1.'],
 ];
-const translateInfo = t => t.replace(/^(.+)'s Trigger: (.+)$/, 'Disparada por $1 com $2');
-const translateWarning = t => WARNING_RULES.reduce((r, [de, para]) => r.replace(de, para), t);
-const slotName = t => SLOT_NAMES[t] ?? t.replace(/^Socket #(\d+)$/, 'Joia $1').replace(/^Flask (\d)$/, 'Frasco $1');
+const translateInfo = text => text.replace(/^(.+)'s Trigger: (.+)$/, 'Disparada por $1 com $2');
+const translateWarning = text => WARNING_RULES.reduce((result, [from, to]) => result.replace(from, to), text);
+const slotName = text => SLOT_NAMES[text] ?? text.replace(/^Socket #(\d+)$/, 'Joia $1').replace(/^Flask (\d)$/, 'Frasco $1');
+
+// Texts of the tree screen. The code uses the key; the text the user reads is here.
+const TREE_TEXTS = {
+  zoomGroup: 'Zoom da árvore',
+  zoomOut: 'Afastar', zoomOutHint: 'Afastar (tecla -)',
+  zoomIn: 'Aproximar', zoomInHint: 'Aproximar (tecla +)',
+  fitAll: 'Ver tudo', fitAllHint: 'Ver a árvore inteira (tecla 0)',
+  canvasLabel: 'Mapa da árvore de passivas. Setas movem, + e - dão zoom, clique numa passiva para ver o nome.',
+  loading: 'Desenhando a árvore...',
+  summary: (drawn, total, allocated, version) => `${drawn} passivas desenhadas de ${total}. Na sua build: ${allocated}. Árvore ${version}.`,
+  hint: 'Clique numa passiva para ver o nome e o custo. Passe o mouse para ver o efeito.',
+  noName: 'Sem nome', type: 'Tipo', inBuild: 'Na sua build', yes: 'sim', no: 'não', cost: 'Custo', ascendancy: 'Ascendência',
+  costNone: 'sem caminho até a sua build', costDone: 'já na sua build',
+  points: n => `${n} ${n === 1 ? 'ponto' : 'pontos'}`,
+  remove: 'Remover da build', removed: name => `Passiva ${name} removida`,
+  allocate: points => `Alocar (${points})`,
+  allocated: (name, added) => `Passiva ${name} alocada por ${added} ${added === 1 ? 'ponto' : 'pontos'}`,
+  searchLabel: 'Procurar na árvore',
+  searchPlaceholder: 'Nome ou efeito, em inglês. Ex.: life',
+  searchClear: 'Limpar',
+  searchCount: n => n === 0 ? 'Nenhuma passiva encontrada.' : `${n} ${n === 1 ? 'passiva encontrada' : 'passivas encontradas'}, destacadas no mapa.`,
+  hoverNotBuilt: 'Ainda não está na build',
+  hoverBuilt: 'Já está na build',
+  hoverPath: 'Caminho até ela',
+  nodeTypes: { Normal: 'Passiva pequena', Notable: 'Notável', Keystone: 'Chave', Socket: 'Espaço de joia', ClassStart: 'Início de classe', AscendClassStart: 'Início de ascendência' },
+};

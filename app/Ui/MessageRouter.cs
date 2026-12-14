@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Oficina.Ui;
 
 /// <summary>
-/// Sends each message from the screen to the handler registered for its type ("tipo").
+/// Sends each message from the screen to the handler registered for its type ("type").
 /// A new message is added by registering it, not by editing a switch (open/closed principle).
 /// </summary>
 sealed class MessageRouter
@@ -15,7 +15,7 @@ sealed class MessageRouter
     /// <summary>Unknown types are ignored.</summary>
     public void Route(JsonNode message)
     {
-        var type = (string?)message["tipo"];
+        var type = (string?)message["type"];
         if (type != null && handlers.TryGetValue(type, out var handler)) handler(message);
     }
 }

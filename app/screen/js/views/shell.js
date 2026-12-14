@@ -1,24 +1,24 @@
 'use strict';
-// Cabeçalho e botões de cima: nome da build, estado de cálculo e de salvamento.
+// Header and top buttons: build name, calculating state and save state.
 const Shell = (() => {
   const byId = Dom.byId;
 
   function renderHeader() {
     const e = State.current;
-    byId('vazio').hidden = true;
-    byId('oficina').hidden = false;
-    byId('nome').textContent = e.nome;
-    byId('personagem').textContent = `${e.ascendencia !== 'None' ? e.ascendencia : e.classe}, nível ${e.nivel}`;
+    byId('empty').hidden = true;
+    byId('workshop').hidden = false;
+    byId('name').textContent = e.name;
+    byId('character').textContent = `${e.ascendancy !== 'None' ? e.ascendancy : e.class}, nível ${e.level}`;
   }
 
-  // Chamado a cada mudança de estado do motor: trava os botões enquanto calcula.
+  // Called on every engine state change: locks the buttons while the engine calculates.
   function refresh() {
-    const calculando = Engine.busy();
-    document.body.classList.toggle('ocupado', calculando);
-    byId('situacao').textContent = calculando ? 'Calculando...' : State.current && State.current.xml !== State.savedXml ? 'Mudanças não salvas' : '';
-    byId('abrir').disabled = byId('abrir2').disabled = calculando;
-    byId('desfazer').disabled = calculando || !State.history.length;
-    byId('salvar').disabled = calculando || !State.current;
+    const calculating = Engine.busy();
+    document.body.classList.toggle('busy', calculating);
+    byId('status').textContent = calculating ? 'Calculando...' : State.current && State.current.xml !== State.savedXml ? 'Mudanças não salvas' : '';
+    byId('open').disabled = byId('open2').disabled = calculating;
+    byId('undo').disabled = calculating || !State.history.length;
+    byId('save').disabled = calculating || !State.current;
   }
 
   return { renderHeader, refresh };

@@ -9,6 +9,7 @@ namespace Oficina.Ui;
 /// <summary>
 /// The window. It connects the screen, the engine and the build files, and does no calculation itself.
 /// Each message from the screen has one handler, registered in <see cref="RegisterScreenMessages"/>.
+/// The user-facing texts (dialogs, error messages) stay in Portuguese; the code and the message names are in English.
 /// </summary>
 sealed class MainWindow : Form
 {
@@ -38,8 +39,8 @@ sealed class MainWindow : Form
 
         RegisterScreenMessages();
         screen.MessageReceived += router.Route;
-        engine.Responded += line => PostToScreen(new JsonObject { ["tipo"] = "motor", ["dados"] = JsonNode.Parse(line) });
-        engine.Crashed += () => PostToScreen(new JsonObject { ["tipo"] = "motorCaiu" });
+        engine.Responded += line => PostToScreen(new JsonObject { ["type"] = "engine", ["data"] = JsonNode.Parse(line) });
+        engine.Crashed += () => PostToScreen(new JsonObject { ["type"] = "engineCrashed" });
 
         Load += async (_, _) => await Prepare();
         FormClosing += (_, e) => e.Cancel = !CanDiscardChanges("Fechar mesmo assim?");
@@ -62,16 +63,16 @@ sealed class MainWindow : Form
 
     void RegisterScreenMessages()
     {
-        router.On("telaPronta", _ =>
+        router.On("screenReady", _ =>
         {
             engine.Start();
             if (initialFile != null) OpenBuild(initialFile);
         });
-        router.On("motor", m => engine.Send(m["dados"]!.ToJsonString()));
-        router.On("reiniciarMotor", _ => { engine.Stop(); engine.Start(); });
-        router.On("pendente", m => session.HasUnsavedChanges = (bool)m["valor"]!);
-        router.On("abrir", _ => BeginInvoke(new Action(ChooseAndOpenBuild)));
-        router.On("salvar", m => BeginInvoke(new Action(() => SaveCopy((string)m["nome"]!, (string)m["xml"]!))));
+        router.On("engine", m => engine.Send(m["data"]!.ToJsonString()));
+        router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });
+        router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
+        router.On("open", _ => BeginInvoke(new Action(ChooseAndOpenBuild)));
+        router.On("save", m => BeginInvoke(new Action(() => SaveCopy((string)m["name"]!, (string)m["xml"]!))));
     }
 
     bool CanDiscardChanges(string question) =>
@@ -92,7 +93,7 @@ sealed class MainWindow : Form
             var xml = BuildFiles.ReadText(path);
             PostToScreen(new JsonObject
             {
-                ["tipo"] = "arquivo", ["caminho"] = path, ["nome"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml,
+                ["type"] = "file", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml,
             });
             session.Open(path);
         }
@@ -114,7 +115,7 @@ sealed class MainWindow : Form
         try
         {
             BuildFiles.WriteText(path, xml);
-            PostToScreen(new JsonObject { ["tipo"] = "salvo", ["caminho"] = path, ["xml"] = xml });
+            PostToScreen(new JsonObject { ["type"] = "saved", ["path"] = path, ["xml"] = xml });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -122,7 +123,7 @@ sealed class MainWindow : Form
         }
     }
 
-    void ReportError(string text) => PostToScreen(new JsonObject { ["tipo"] = "erro", ["texto"] = text });
+    void ReportError(string text) => PostToScreen(new JsonObject { ["type"] = "error", ["text"] = text });
 
     /// <summary>Sends a message to the screen. Events can come from other threads, so the send runs on the window's thread.</summary>
     void PostToScreen(JsonObject message)

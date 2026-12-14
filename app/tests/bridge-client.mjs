@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-export const EXE = fileURLToPath(new URL('../dist/OficinaDeBuilds/OficinaDeBuilds.exe', import.meta.url));
+// OFICINA_EXE overrides the path, to test a package built somewhere else.
+export const EXE = process.env.OFICINA_EXE ?? fileURLToPath(new URL('../dist/OficinaDeBuilds/OficinaDeBuilds.exe', import.meta.url));
 
 // Starts one engine process. request(name, data) returns a promise with the reply; close() stops the process.
 export function startEngine() {
@@ -17,8 +18,8 @@ export function startEngine() {
   return {
     request: (name, data = {}) => new Promise((resolve, reject) => {
       const id = ++lastId;
-      waiting.set(id, reply => reply.erro !== undefined ? reject(new Error(reply.erro)) : resolve(reply.ok));
-      child.stdin.write(JSON.stringify({ n: id, pedido: name, ...data }) + '\n');
+      waiting.set(id, reply => reply.error !== undefined ? reject(new Error(reply.error)) : resolve(reply.ok));
+      child.stdin.write(JSON.stringify({ n: id, command: name, ...data }) + '\n');
     }),
     close: () => child.kill(),
   };
