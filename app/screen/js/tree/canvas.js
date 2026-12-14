@@ -206,9 +206,10 @@ const TreeCanvas = (() => {
       const strong = n.type === 'Notable' || n.type === 'Keystone';
       const s = artSize(n, k);
       if (s < 4) continue;
-      const px = n.x * k + x, py = n.y * k + y, R = s * (strong ? 0.95 : 0.7);
+      const px = n.x * k + x, py = n.y * k + y, R = s * (strong ? 1.5 : 1.0);
       const g = ctx.createRadialGradient(px, py, 0, px, py, R);
-      g.addColorStop(0, strong ? 'rgba(255, 214, 120, 0.5)' : 'rgba(255, 214, 120, 0.3)');
+      g.addColorStop(0, strong ? 'rgba(255, 210, 110, 0.85)' : 'rgba(255, 210, 110, 0.55)');
+      g.addColorStop(0.45, strong ? 'rgba(255, 190, 80, 0.4)' : 'rgba(255, 190, 80, 0.22)');
       g.addColorStop(1, 'rgba(255, 214, 120, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -249,8 +250,19 @@ const TreeCanvas = (() => {
   function frameNameOf(n) {
     const f = n.frame;
     if (!f) return null;
-    if (n.allocated) return f.allocated;
-    return n.cost !== undefined ? f.canAllocate : f.free;
+    const name = n.allocated ? f.allocated : n.cost !== undefined ? f.canAllocate : f.free;
+    return TreeArt.frame(name) ? name : plainFrame(n);
+  }
+  // Some nodes use a frame the toolkit does not have (Oracle's, anointed, Voices): they get the plain frame of the same type and state.
+  function plainFrame(n) {
+    const state = n.allocated ? 0 : n.cost !== undefined ? 1 : 2;
+    const names = {
+      Normal: ['PSSkillFrameActive', 'PSSkillFrameHighlighted', 'PSSkillFrame'],
+      Notable: ['NotableFrameAllocated', 'NotableFrameCanAllocate', 'NotableFrameUnallocated'],
+      Keystone: ['KeystoneFrameAllocated', 'KeystoneFrameCanAllocate', 'KeystoneFrameUnallocated'],
+      Socket: ['JewelFrameAllocated', 'JewelFrameCanAllocate', 'JewelFrameUnallocated'],
+    };
+    return names[n.type]?.[state] ?? null;
   }
 
   function onScreen(px, py, s, view) {
