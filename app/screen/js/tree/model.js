@@ -1,28 +1,28 @@
 'use strict';
-// Árvore de passivas, parte 1: os nós que vêm do motor no pedido `arvore`. Servem para a ficha e para o clique; o desenho é do PoB.
+// Tree part 1: the nodes the engine sends for the `tree` command. The card and the click use them; the drawing comes from PoB.
 const TreeModel = (() => {
-  const STYLE = {
-    names: { Normal: 'Passiva pequena', Notable: 'Notável', Keystone: 'Chave', Socket: 'Espaço de joia', ClassStart: 'Início de classe', AscendClassStart: 'Início de ascendência' },
-  };
-
-  // Estado da árvore que as outras partes leem. Só TreeModel.load e TreeDetails mudam o nó escolhido.
+  // State of the tree that the other parts read. Only load() and TreeDetails change the selected node.
   const state = {
     loaded: false,
     nodes: [], byId: new Map(),
     version: '', totalNodes: 0, allocated: 0,
-    selected: null,
+    selected: null,   // node in the side card (clicked)
+    hovered: null,    // node under the mouse (hover card)
+    searchText: '',   // text in the tree search box
   };
 
-  // Nós "oculta" e enfeites (OnlyImage) ficam de fora, como no PoB.
+  // Hidden nodes and decorations (OnlyImage) are left out, as in PoB.
+  // "allocated" comes from the engine's total, so the number on screen is the same the engine counts.
   function load(r) {
-    state.nodes = r.nos.filter(n => !n.oculta && n.tipo !== 'OnlyImage');
+    state.nodes = r.nodes.filter(n => !n.hidden && n.type !== 'OnlyImage');
     state.byId = new Map(state.nodes.map(n => [n.id, n]));
-    state.allocated = state.nodes.filter(n => n.alocada).length;
-    state.version = r.versao;
-    state.totalNodes = r.total.nos;
+    state.allocated = r.total.allocated;
+    state.version = r.version;
+    state.totalNodes = r.total.nodes;
     state.selected = (state.selected && state.byId.get(state.selected.id)) || null;
+    state.hovered = null;
     state.loaded = true;
   }
 
-  return { STYLE, state, load };
+  return { state, load };
 })();

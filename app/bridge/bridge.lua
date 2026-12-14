@@ -2,8 +2,7 @@
 -- Reads one JSON request per line and answers with one line that starts with "@@".
 -- It only calls engine functions: no damage or defence maths is done here.
 --
--- Naming rule: the wire names (request names "pedido", reply keys, message keys) stay in Portuguese,
--- because the screen in app/screen depends on them. Everything else is English. Error texts are for the user, in Portuguese.
+-- Naming rule: code, field names and comments are English. Only the texts the user reads (error messages) are in Portuguese.
 
 local json = require("dkjson")
 local configVariables = require("Modules.ConfigOptions")
@@ -12,7 +11,7 @@ local main = __mainObject__.main
 -- The engine writes numbers in Brazilian style: 216.852,5
 main.thousandsSeparator, main.decimalSeparator = ".", ","
 
-local commands = {}          -- wire name -> function(request)
+local commands = {}          -- command name -> function(request)
 local lastXml, lastName = nil, nil
 local array = function(t) return setmetatable(t or {}, { __jsontype = "array" }) end
 
@@ -63,8 +62,8 @@ local function collectNumbers(out, stats, actor, prefix)
 		elseif s.stat == "SkillDPS" then
 			for _, k in ipairs(actor.output.SkillDPS or {}) do
 				local total = k.dps * (k.count or 1)
-				out[#out + 1] = { id = prefix .. "SkillDPS:" .. k.name .. (k.skillPart or ""), skill = k.name, grupo = "full", casas = 1,
-					n = tonumber(string.format("%.1f", total)), texto = StripEscapes(build:FormatStat({ fmt = ".1f" }, total)) }
+				out[#out + 1] = { id = prefix .. "SkillDPS:" .. k.name .. (k.skillPart or ""), skill = k.name, group = "full", decimals = 1,
+					n = tonumber(string.format("%.1f", total)), text = StripEscapes(build:FormatStat({ fmt = ".1f" }, total)) }
 			end
 		elseif s.stat then
 			local v = actor.output[s.stat]
@@ -73,15 +72,15 @@ local function collectNumbers(out, stats, actor, prefix)
 				local seen = v * ((s.pc or s.mod) and 100 or 1) - (s.mod and 100 or 0)
 				local finite = seen == seen and math.abs(seen) ~= math.huge
 				out[#out + 1] = {
-					id = prefix .. s.stat .. (s.childStat or ""), rotulo = s.label, menorMelhor = s.lowerIsBetter,
-					grupo = prefix ~= "" and "minion" or s.stat:match("^Full") and "full" or group == 0 and "dano" or "defesa",
-					casas = tonumber(s.fmt:match("%.(%d)f")) or 0, sufixo = s.fmt:match("[df](.*)$"):gsub("%%%%", "%%"),
+					id = prefix .. s.stat .. (s.childStat or ""), label = s.label, lowerIsBetter = s.lowerIsBetter,
+					group = prefix ~= "" and "minion" or s.stat:match("^Full") and "full" or group == 0 and "damage" or "defence",
+					decimals = tonumber(s.fmt:match("%.(%d)f")) or 0, suffix = s.fmt:match("[df](.*)$"):gsub("%%%%", "%%"),
 					n = finite and tonumber((string.format("%" .. s.fmt:match("^%+?(.-[df])"), seen))) or nil,
-					texto = finite and StripEscapes(build:FormatStat(s, v, actor.output[s.overCapStat])) or "sem limite",
+					text = finite and StripEscapes(build:FormatStat(s, v, actor.output[s.overCapStat])) or "sem limite",
 				}
 			end
 		elseif s.label and s.condFunc and s.condFunc(actor.output) then
-			out[#out + 1] = { id = prefix .. s.labelStat, rotulo = s.label, grupo = "defesa", texto = actor.output[s.labelStat] .. "% (" .. s.val .. ")" }
+			out[#out + 1] = { id = prefix .. s.labelStat, label = s.label, group = "defence", text = actor.output[s.labelStat] .. "% (" .. s.val .. ")" }
 		elseif not s.label then
 			group = group + 1
 		end
@@ -101,11 +100,11 @@ local function mainSkill()
 	end
 	local v = actor.output[showAverage and "CombinedAvg" or "CombinedDPS"] or 0
 	return {
-		nome = skill.activeEffect.grantedEffect.name, nivel = skill.activeEffect.level, suportes = supports,
+		name = skill.activeEffect.grantedEffect.name, level = skill.activeEffect.level, supports = supports,
 		minion = env.minion and env.minion.minionData and env.minion.minionData.name,
 		info = skill.infoMessage and StripEscapes(skill.infoMessage), info2 = skill.infoMessage2 and StripEscapes(skill.infoMessage2),
-		desligada = skill.activeEffect.statSet.skillFlags.disable and StripEscapes(skill.disableReason or "") or nil,
-		media = showAverage, n = tonumber(string.format("%.1f", v)), texto = StripEscapes(build:FormatStat({ fmt = ".1f" }, v)), bruto = v,
+		disabled = skill.activeEffect.statSet.skillFlags.disable and StripEscapes(skill.disableReason or "") or nil,
+		average = showAverage, n = tonumber(string.format("%.1f", v)), text = StripEscapes(build:FormatStat({ fmt = ".1f" }, v)), raw = v,
 	}
 end
 
@@ -114,20 +113,20 @@ local function enemy()
 	local tab = build.configTab
 	local set = tab.configSets[tab.activeConfigSetId]
 	local value = function(v) if set.input[v] ~= nil then return set.input[v] end return set.placeholder[v] end
-	local r = { condicoes = array(), missoes = 0, nivel = build.calcsTab.mainEnv.enemyLevel,
-		fogo = value("enemyFireResist"), gelo = value("enemyColdResist"), raio = value("enemyLightningResist"), caos = value("enemyChaosResist"),
+	local r = { conditions = array(), quests = 0, level = build.calcsTab.mainEnv.enemyLevel,
+		fire = value("enemyFireResist"), cold = value("enemyColdResist"), lightning = value("enemyLightningResist"), chaos = value("enemyChaosResist"),
 		armour = value("enemyArmour"), evasion = value("enemyEvasion") }
 	for _, d in ipairs(configVariables) do
 		local v = d.var and set.input[d.var]
 		if d.var == "enemyIsBoss" then
-			for _, o in ipairs(d.list) do if o.val == v then r.tipo, r.tipoId = o.label, o.val end end
+			for _, o in ipairs(d.list) do if o.val == v then r.type, r.typeId = o.label, o.val end end
 		elseif v ~= nil and v ~= tab.defaultState[d.var] and v ~= false and v ~= "" then
 			if d.var:match("^quest") then
-				r.missoes = r.missoes + 1
+				r.quests = r.quests + 1
 			else
 				local text = v
 				for _, o in ipairs(d.list or {}) do if o.val == v then text = o.label end end
-				r.condicoes[#r.condicoes + 1] = { var = d.var, rotulo = StripEscapes(d.label or d.var), valor = text }
+				r.conditions[#r.conditions + 1] = { var = d.var, label = StripEscapes(d.label or d.var), value = text }
 			end
 		end
 	end
@@ -140,13 +139,13 @@ end
 
 local itemLineGroups = { "enchantModLines", "runeModLines", "classRequirementModLines", "implicitModLines", "explicitModLines" }
 
--- Lines of an item. "fora" marks a line the engine does not count.
+-- Lines of an item. "outside" marks a line the engine does not count.
 local function itemLines(item)
 	local lines = array()
 	for _, group in ipairs(itemLineGroups) do
 		for _, m in ipairs(item[group] or {}) do
 			local t = item:CheckModLineVariant(m) and itemLib.formatModLine(m, false, true)
-			if t then lines[#lines + 1] = { t = StripEscapes(t), fora = m.extra ~= nil or nil } end
+			if t then lines[#lines + 1] = { text = StripEscapes(t), outside = m.extra ~= nil or nil } end
 		end
 	end
 	return lines
@@ -162,23 +161,23 @@ local function itemSlots()
 			local options = array()
 			for _, id in ipairs(s.items) do
 				local o = build.itemsTab.items[id]
-				if o then options[#options + 1] = { id = id, nome = o.name } end
+				if o then options[#options + 1] = { id = id, name = o.name } end
 			end
-			table.sort(options, function(a, b) return a.nome < b.nome end)
+			table.sort(options, function(a, b) return a.name < b.name end)
 			-- arm and leg slots only matter to someone who already has the piece
-			if item or options[1] or not s.slotName:match("^Arm ") and not s.slotName:match("^Leg ") then r[#r + 1] = { slot = s.slotName, rotulo = StripEscapes(s.label or s.slotName), joia = s.nodeId ~= nil or s.slotName:match("Socket") ~= nil, opcoes = options,
-				item = item and { id = item.id, nome = item.name, raridade = item.rarity, linhas = itemLines(item), texto = item:BuildRaw() } or nil } end
+			if item or options[1] or not s.slotName:match("^Arm ") and not s.slotName:match("^Leg ") then r[#r + 1] = { slot = s.slotName, label = StripEscapes(s.label or s.slotName), jewel = s.nodeId ~= nil or s.slotName:match("Socket") ~= nil, options = options,
+				item = item and { id = item.id, name = item.name, rarity = item.rarity, lines = itemLines(item), text = item:BuildRaw() } or nil } end
 		end
 	end
 	return r
 end
 
--- Lines of a passive node. "fora" marks a line the engine does not count.
+-- Lines of a passive node. "outside" marks a line the engine does not count.
 local function passiveLines(node)
 	local lines = array()
 	for i, t in ipairs(node.sd or {}) do
 		local m = node.mods and node.mods[i]
-		lines[i] = { t = StripEscapes(t), fora = m and (m.extra ~= nil or not m.list) or nil }
+		lines[i] = { text = StripEscapes(t), outside = m and (m.extra ~= nil or not m.list) or nil }
 	end
 	return lines
 end
@@ -187,9 +186,9 @@ end
 local function outsideAccount(items)
 	local r = array()
 	local function add(origin, lines)
-		for _, l in ipairs(lines) do if l.fora then r[#r + 1] = { origin = origin, linha = l.t } end end
+		for _, l in ipairs(lines) do if l.outside then r[#r + 1] = { origin = origin, line = l.text } end end
 	end
-	for _, e in ipairs(items) do if e.item then add(e.item.nome, e.item.linhas) end end
+	for _, e in ipairs(items) do if e.item then add(e.item.name, e.item.lines) end end
 	local nodes = {}
 	for _, n in pairs(build.spec.allocNodes) do nodes[#nodes + 1] = n end
 	table.sort(nodes, function(a, b) return a.id < b.id end)
@@ -197,8 +196,8 @@ local function outsideAccount(items)
 	for _, g in ipairs(build.skillsTab.socketGroupList) do
 		for _, gem in ipairs(g.gemList) do
 			local name = gem.nameSpec ~= "" and gem.nameSpec or "Gem"
-			if gem.errMsg then r[#r + 1] = { origem = name, linha = StripEscapes(gem.errMsg) } end
-			if gem.gemData and gem.gemData.grantedEffect.unsupported then r[#r + 1] = { origem = name, linha = "skill inteira" } end
+			if gem.errMsg then r[#r + 1] = { origin = name, line = StripEscapes(gem.errMsg) } end
+			if gem.gemData and gem.gemData.grantedEffect.unsupported then r[#r + 1] = { origin = name, line = "skill inteira" } end
 		end
 	end
 	return r
@@ -213,14 +212,19 @@ local function state()
 	for u, m in StripEscapes(build.controls.pointDisplay.str):gmatch("(%d+)%s*/%s*(%d+)") do points[#points + 1] = { tonumber(u), tonumber(m) } end
 	for _, a in ipairs(build.controls.warnings.lines) do warnings[#warnings + 1] = StripEscapes(a) end
 	local items = itemSlots()
+	-- The search text is a view setting: it is kept out of the saved XML.
+	local viewer = build.treeTab.viewer
+	local savedSearch = viewer.searchStr
+	viewer.searchStr = ""
 	lastXml = build:SaveDB("copia")
+	viewer.searchStr = savedSearch
 	raiseEnginePrompt()
 	-- Keys are the wire names the screen reads.
 	return {
-		nome = lastName, xml = lastXml, nivel = build.characterLevel, classe = spec.curClassName, ascendencia = spec.curAscendClassName,
-		atributos = { Strength = env.player.output.Str, Dexterity = env.player.output.Dex, Intelligence = env.player.output.Int },
-		pontos = points, arvore = treeVersions[spec.treeVersion].num, arvoreAtual = treeVersions[latestTreeVersion].num,
-		skill = mainSkill(), inimigo = enemy(), numeros = nums, avisos = warnings, itens = items, fora = outsideAccount(items),
+		name = lastName, xml = lastXml, level = build.characterLevel, class = spec.curClassName, ascendancy = spec.curAscendClassName,
+		attributes = { Strength = env.player.output.Str, Dexterity = env.player.output.Dex, Intelligence = env.player.output.Int },
+		points = points, treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
+		skill = mainSkill(), enemy = enemy(), numbers = nums, warnings = warnings, items = items, outside = outsideAccount(items),
 	}
 end
 
@@ -253,32 +257,32 @@ local function itemSlot(name)
 end
 
 ---------------------------------------------------------------------------
--- Requests from the screen (wire names: abrir, item_texto, item_trocar, arvore, passiva_buscar, passiva_alocar)
+-- Requests from the screen
 ---------------------------------------------------------------------------
 
 -- Opens a build. If it fails, the last good build is loaded again.
-function commands.abrir(p)
+function commands.open(p)
 	local previousXml, previousName = lastXml, lastName
-	local ok, e = pcall(loadBuild, p.xml, p.nome)
+	local ok, e = pcall(loadBuild, p.xml, p.name)
 	if not ok then
 		if previousXml then loadBuild(previousXml, previousName) end
 		error(e, 0)
 	end
-	lastName = p.nome
+	lastName = p.name
 	local r = state()
-	r.passivasPerdidas = lostPassives(p.xml)
+	r.lostPassives = lostPassives(p.xml)
 	return r
 end
 
--- novo = pasted item; without novo = edit of the item already in the slot
-function commands.item_texto(p)
+-- newItem = pasted item; without newItem = edit of the item already in the slot
+function commands.item_text(p)
 	local tab, s = build.itemsTab, itemSlot(p.slot)
-	local ok, item = pcall(function() return new("Item"):Item(p.texto) end)
+	local ok, item = pcall(function() return new("Item"):Item(p.text) end)
 	if not ok or not item.base then
 		error("O motor não reconheceu este item. Confira a linha Rarity, o nome e o tipo base, do jeito que o jogo copia.", 0)
 	end
 	local previous = tab.items[s.selItemId]
-	if p.novo then item:NormaliseQuality() elseif previous then item.id = previous.id end
+	if p.newItem then item:NormaliseQuality() elseif previous then item.id = previous.id end
 	item:BuildModList()
 	if not tab:IsItemValidForSlot(item, s.slotName) then error("Este item não cabe em " .. p.slot .. ".", 0) end
 	tab:AddItem(item, true)
@@ -288,7 +292,7 @@ function commands.item_texto(p)
 	return state()
 end
 
-function commands.item_trocar(p)
+function commands.item_swap(p)
 	local tab, s = build.itemsTab, itemSlot(p.slot)
 	if p.id ~= 0 and not (tab.items[p.id] and tab:IsItemValidForSlot(tab.items[p.id], s.slotName)) then
 		error("Este item não cabe em " .. p.slot .. ".", 0)
@@ -300,26 +304,28 @@ function commands.item_trocar(p)
 end
 
 -- Tree geometry and state, on the engine's own scale. The cost is left out when the engine finds no path.
--- "moldura" is the frame art the engine puts on the node (allocated, can allocate, free), in the engine's names.
--- "grupo", "orbita", "raio" and "angulo" give the arc geometry the engine draws between two nodes of the same group.
--- "oculta" marks a passive the engine does not draw because what unlocks it is missing (for example, the Oracle ones).
-function commands.arvore()
+-- "frame" is the frame art the engine puts on the node (allocated, can allocate, free), in the engine's names.
+-- "group", "orbit", "radius" and "angle" give the arc geometry the engine draws between two nodes of the same group.
+-- "hidden" marks a passive the engine does not draw because what unlocks it is missing (for example, the Oracle ones).
+function commands.tree()
 	local nodes, tree = build.spec.nodes, build.spec.tree
 	local backgrounds = array()
 	local function classBackgroundRing(c) return c.background.bg and c.background.bg.width or 0 end
 	for _, c in pairs(tree.classes) do
 		local bg = c.background
-		if bg then backgrounds[#backgrounds + 1] = { classe = c.name, imagem = bg.image, x = bg.x * tree.scaleImage, y = bg.y * tree.scaleImage, largura = bg.width, altura = bg.height, lado = 2 * bg.width, anel = 2 * classBackgroundRing(c), ativa = bg.active and bg.active.image or nil } end
+		if bg then backgrounds[#backgrounds + 1] = { class = c.name, image = bg.image, x = bg.x * tree.scaleImage, y = bg.y * tree.scaleImage, width = bg.width, height = bg.height, side = 2 * bg.width, ring = 2 * classBackgroundRing(c), active = bg.active and bg.active.image or nil } end
 	end
 	local outNodes, links, roots, bounds = array(), array(), array(), {}
+	local allocatedTotal = 0
+	for _ in pairs(build.spec.allocNodes) do allocatedTotal = allocatedTotal + 1 end
 	for id, n in pairs(nodes) do
 		if n.x then
-			outNodes[#outNodes + 1] = { id = id, nome = n.dn, tipo = n.type, x = n.x, y = n.y, alocada = n.alloc == true, ascendencia = n.ascendancyName,
-				custo = n.alloc and 0 or n.path and #pathNodes(n) or nil,
-				oculta = not build.treeTab.viewer:checkUnlockConstraints(build, n) or nil,
-				grupo = n.group and { x = n.group.x, y = n.group.y } or nil, orbita = n.group and n.o or nil,
-				raio = n.group and tree.orbitRadii[n.o + 1] * tree.scaleImage or nil, angulo = n.angle,
-				moldura = n.overlay and { alocada = n.overlay.alloc, pode = n.overlay.path, livre = n.overlay.unalloc, tamanho = n.size } or nil }
+			outNodes[#outNodes + 1] = { id = id, name = n.dn, type = n.type, x = n.x, y = n.y, allocated = n.alloc == true, ascendancy = n.ascendancyName,
+				cost = n.alloc and 0 or n.path and #pathNodes(n) or nil,
+				hidden = not build.treeTab.viewer:checkUnlockConstraints(build, n) or nil,
+				group = n.group and { x = n.group.x, y = n.group.y } or nil, orbit = n.group and n.o or nil,
+				radius = n.group and tree.orbitRadii[n.o + 1] * tree.scaleImage or nil, angle = n.angle,
+				frame = n.overlay and { allocated = n.overlay.alloc, canAllocate = n.overlay.path, free = n.overlay.unalloc, size = n.size } or nil }
 			bounds.minX, bounds.maxX = math.min(bounds.minX or n.x, n.x), math.max(bounds.maxX or n.x, n.x)
 			bounds.minY, bounds.maxY = math.min(bounds.minY or n.y, n.y), math.max(bounds.maxY or n.y, n.y)
 			local seen = {}
@@ -331,8 +337,9 @@ function commands.arvore()
 			end
 		end
 	end
-	for _, c in pairs(tree.classes) do roots[#roots + 1] = { classe = c.name, id = c.startNodeId, atual = c.name == build.spec.curClassName } end
-	return { nos = outNodes, ligacoes = links, raiz = roots, fundos = backgrounds, limites = bounds, versao = build.spec.treeVersion, total = { nos = #outNodes, ligacoes = #links } }
+	for _, c in pairs(tree.classes) do roots[#roots + 1] = { class = c.name, id = c.startNodeId, current = c.name == build.spec.curClassName } end
+	return { nodes = outNodes, links = links, roots = roots, backgrounds = backgrounds, bounds = bounds, version = build.spec.treeVersion,
+		total = { nodes = #outNodes, links = #links, allocated = allocatedTotal } }
 end
 
 ---------------------------------------------------------------------------
@@ -341,14 +348,14 @@ end
 -- and the build is left as it was.
 ---------------------------------------------------------------------------
 
--- Tree image sizes, "version/file name" -> {width, height}. The screen sends them (arvore_imagens), because PoB reads them when it loads a tree.
+-- Tree image sizes, "version/file name" -> {width, height}. The screen sends them (tree_images), because PoB reads them when it loads a tree.
 local imageSizes = {}
 
 -- A PoB image handle only remembers its file name. This bridge has no graphics, so the handle is a plain table.
 local handleMT = {}
 handleMT.__index = handleMT
--- The key the screen uses for a PoB file: "versão/nome" for TreeData, "assets/nome" for the rings in Assets.
-local function chaveDoArquivo(file)
+-- The key the screen uses for a PoB file: "version/name" for TreeData, "assets/name" for the rings in Assets.
+local function fileKey(file)
 	local ver, name = tostring(file or ""):match("TreeData/([^/]+)/([^/]+)$")
 	if ver then return ver .. "/" .. name end
 	name = tostring(file or ""):match("^Assets/([^/]+)$")
@@ -357,8 +364,8 @@ local function chaveDoArquivo(file)
 end
 function handleMT:Load(file) self.file = file end
 function handleMT:ImageSize()
-	local chave = chaveDoArquivo(self.file)
-	local s = chave and imageSizes[chave]
+	local key = fileKey(self.file)
+	local s = key and imageSizes[key]
 	if s then return s[1], s[2] end
 	return 0, 0
 end
@@ -375,17 +382,21 @@ local function round(v, places)
 	return math.floor(v * m + 0.5) / m
 end
 
+-- The last viewport the screen asked for. Searches use it too, so their drawing matches the screen.
+local lastViewport = { x = 0, y = 0, width = 800, height = 600 }
+
+-- Runs PoB's draw of the tree and records its drawing calls. Returns the calls and the list of image files.
 local function recordTreeDraw(viewer, viewPort)
 	local recorded, files, fileIndex = {}, array(), {}
 	local layer, sub = 0, 0
 	local color = { 1, 1, 1, 1 }
 
 	-- The file is listed once; each drawing call only carries its position in that list (1 = first file).
-	-- A texture with several layers (a stack) is one file in PoB. Each layer is its own picture, "versão/nome#número".
-	local function fileOf(handle, camada)
-		local key = chaveDoArquivo(handle and handle.file)
+	-- A texture with several layers (a stack) is one file in PoB. Each layer is its own picture, "version/name#number".
+	local function fileOf(handle, drawLayer)
+		local key = fileKey(handle and handle.file)
 		if not key then return nil end
-		if camada and imageSizes[key .. "#" .. camada] then key = key .. "#" .. camada end
+		if drawLayer and imageSizes[key .. "#" .. drawLayer] then key = key .. "#" .. drawLayer end
 		if not fileIndex[key] then files[#files + 1] = key; fileIndex[key] = #files end
 		return fileIndex[key]
 	end
@@ -397,31 +408,31 @@ local function recordTreeDraw(viewer, viewPort)
 	local originals = { DrawImage = DrawImage, DrawImageQuad = DrawImageQuad, SetDrawColor = SetDrawColor, SetDrawLayer = SetDrawLayer, DrawString = DrawString, GetCursorPos = GetCursorPos }
 	DrawImage = function(h, x, y, w, hh, a, b, c, d, e)
 		-- Either texture coordinates (a, b, c, d) and then the layer (e), or the layer alone (a).
-		local camada
+		local drawLayer
 		if type(a) == "number" and type(b) == "number" and type(c) == "number" and type(d) == "number" then
-			camada = type(e) == "number" and e or nil
+			drawLayer = type(e) == "number" and e or nil
 		else
-			camada = type(a) == "number" and a or nil
+			drawLayer = type(a) == "number" and a or nil
 		end
-		local op = { k = "i", a = fileOf(h, camada), x = round(x), y = round(y), w = round(w), h = round(hh) }
+		local op = { kind = "i", file = fileOf(h, drawLayer), x = round(x), y = round(y), width = round(w), height = round(hh) }
 		if type(a) == "number" and type(b) == "number" and type(c) == "number" and type(d) == "number" then
-			op.tc = { round(a, 4), round(b, 4), round(c, 4), round(d, 4) }
+			op.texCoords = { round(a, 4), round(b, 4), round(c, 4), round(d, 4) }
 		end
-		if not op.a then op.k = "r" end -- no picture: a coloured rectangle
+		if not op.file then op.kind = "r" end -- no picture: a coloured rectangle
 		add(op)
 	end
 	DrawImageQuad = function(h, x1, y1, x2, y2, x3, y3, x4, y4, ...)
 		local t = { ... }
-		local camada
+		local drawLayer
 		if type(t[1]) == "number" and type(t[8]) == "number" then
-			camada = type(t[9]) == "number" and t[9] or nil
+			drawLayer = type(t[9]) == "number" and t[9] or nil
 		else
-			camada = type(t[1]) == "number" and t[1] or nil
+			drawLayer = type(t[1]) == "number" and t[1] or nil
 		end
-		local op = { k = "q", a = fileOf(h, camada), p = { round(x1), round(y1), round(x2), round(y2), round(x3), round(y3), round(x4), round(y4) } }
+		local op = { kind = "q", file = fileOf(h, drawLayer), quad = { round(x1), round(y1), round(x2), round(y2), round(x3), round(y3), round(x4), round(y4) } }
 		if type(t[1]) == "number" and type(t[8]) == "number" then
-			op.tc = {}
-			for i = 1, 8 do op.tc[i] = round(t[i], 4) end
+			op.texCoords = {}
+			for i = 1, 8 do op.texCoords[i] = round(t[i], 4) end
 		end
 		add(op)
 	end
@@ -458,49 +469,106 @@ local function recordTreeDraw(viewer, viewPort)
 		op.L, op.S, op.i = nil, nil, nil
 		ops[n] = op
 	end
+	return ops, files
+end
 
-	-- The view as PoB uses it after its own clamping: screen = tree * k + (x, y).
-	local k = math.min(viewPort.width, viewPort.height) / build.spec.tree.size * viewer.zoom
-	return { ops = ops, arquivos = files, vista = { k = round(k, 6), x = round(viewer.zoomX + viewPort.width / 2), y = round(viewer.zoomY + viewPort.height / 2) }, total = #ops }
+-- Sets the view the way PoB has it at a zoom level (level) and offset (x, y), then draws. The view is put back after drawing.
+local function drawAt(p)
+	local viewer = build.treeTab.viewer
+	local zoomLevel, zoom, zoomX, zoomY = viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY
+	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = p.level, 1.2 ^ p.level, p.x, p.y
+	lastViewport = { x = 0, y = 0, width = p.width, height = p.height }
+	local ok, ops, files = pcall(recordTreeDraw, viewer, lastViewport)
+	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = zoomLevel, zoom, zoomX, zoomY
+	if not ok then error(ops, 0) end
+	return ops, files, viewer
 end
 
 -- Image sizes for every tree version the screen knows. Sent once, before a build is opened.
-function commands.arvore_imagens(p)
+function commands.tree_images(p)
 	imageSizes = {}
 	local total = 0
-	for chave, s in pairs(p.tamanhos or {}) do imageSizes[chave] = { s[1], s[2] }; total = total + 1 end
+	for key, s in pairs(p.sizes or {}) do imageSizes[key] = { s[1], s[2] }; total = total + 1 end
 	return { total = total }
 end
 
--- The tree as PoB draws it at this zoom level (nivel) and offset (x, y). The view is put back after drawing.
-function commands.arvore_desenho(p)
-	local viewer = build.treeTab.viewer
-	local zoomLevel, zoom, zoomX, zoomY = viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY
-	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = p.nivel, 1.2 ^ p.nivel, p.x, p.y
-	local ok, r = pcall(recordTreeDraw, viewer, { x = 0, y = 0, width = p.largura, height = p.altura })
-	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = zoomLevel, zoom, zoomX, zoomY
-	if not ok then error(r, 0) end
-	return r
+-- The tree as PoB draws it at this zoom level (level) and offset (x, y). Highlighted search matches are drawn too.
+function commands.tree_draw(p)
+	local ops, files, viewer = drawAt(p)
+	local k = math.min(p.width, p.height) / build.spec.tree.size * viewer.zoom
+	return { ops = ops, files = files, view = { k = round(k, 6), x = round(viewer.zoomX + p.width / 2), y = round(viewer.zoomY + p.height / 2) }, total = #ops }
 end
 
--- Passive search: words must all appear in the name or the text. Results are sorted by: allocated, name match, type, cost, id. Up to 40 are returned.
+---------------------------------------------------------------------------
+-- Search and node details, with PoB's own functions
+---------------------------------------------------------------------------
+
+-- Sets the search text the way the PoB tree does. PoB's draw checks every node against it (DoesNodeMatchSearchParams)
+-- and keeps the result, so the matches stay highlighted and the list below comes from the same check.
+-- Returns the ids of the visible nodes that match.
+local function searchNodes(text, p)
+	local viewer = build.treeTab.viewer
+	viewer.searchStr = text or ""
+	viewer.searchStrCached = ""
+	if not text or text == "" then
+		viewer.searchStrResults = {} -- cleared: nothing is highlighted
+		return {}
+	end
+	drawAt({ level = p and p.level or viewer.zoomLevel, x = p and p.x or viewer.zoomX, y = p and p.y or viewer.zoomY,
+		width = lastViewport.width, height = lastViewport.height })
+	local ids = {}
+	for id, hit in pairs(viewer.searchStrResults or {}) do
+		local n = build.spec.nodes[id]
+		if hit and n and n.x then ids[#ids + 1] = id end
+	end
+	table.sort(ids)
+	return ids
+end
+
+-- Search in the tree: the ids of the nodes that match. An empty text clears the highlight.
+function commands.tree_search(p)
+	local ids = searchNodes(p.text, p)
+	return { ids = array(ids), total = #ids }
+end
+
+-- Lines of PoB's own node tooltip (the same text the engine shows when the mouse is over a passive).
+-- The tooltip is written into a plain recorder; PoB's tip lines ("Tip:" and the right-click hints) are left out.
+local function tooltipLines(node)
+	local lines = {}
+	local recorder = setmetatable({}, { __index = function() return function() end end })
+	function recorder:AddLine(_, text)
+		local t = StripEscapes(text or "")
+		if t ~= "" and not t:match("^Tip:") and not t:match("Right%-Click") then lines[#lines + 1] = t end
+	end
+	function recorder:AddSeparator() end
+	build.treeTab.viewer:AddNodeTooltip(recorder, node, build, 0)
+	return lines
+end
+
+-- The details of one passive, for the mouse-over card and the side card.
+function commands.passive_info(p)
+	local n = build.spec.nodes[p.id]
+	if not n or not n.dn then error("Passiva desconhecida nesta árvore.", 0) end
+	local steps = array()
+	if not n.alloc and n.path then for _, c in ipairs(pathNodes(n)) do if c ~= n then steps[#steps + 1] = c.dn end end end
+	return { id = n.id, name = n.dn, type = n.type, ascendancy = n.ascendancyName, allocated = n.alloc == true,
+		cost = n.alloc and 0 or n.path and #pathNodes(n) or nil, lines = tooltipLines(n), path = steps }
+end
+
+-- Passive search for the Passives tab: PoB's search, limited to passives the build has or can reach.
 local typeOrder = { Keystone = 1, Notable = 2, Socket = 3 }
-function commands.passiva_buscar(p)
-	local words = {}
-	for w in p.texto:lower():gmatch("%S+") do words[#words + 1] = w end
-	local found, total = {}, 0
-	for _, n in pairs(build.spec.nodes) do
+function commands.passive_search(p)
+	local savedSearch = build.treeTab.viewer.searchStr -- the tree's own highlight is put back after this search
+	local ids = searchNodes(p.text)
+	local found = {}
+	for _, id in ipairs(ids) do
+		local n = build.spec.nodes[id]
 		local ownClass = not n.ascendancyName or n.ascendancyName == build.spec.curAscendClassName
 		if ownClass and n.dn and n.type ~= "ClassStart" and n.type ~= "AscendClassStart" and (n.alloc or n.path) then
-			local name, all = n.dn:lower(), (n.dn .. "\n" .. table.concat(n.sd or {}, "\n")):lower()
-			local inName, match = true, #words > 0
-			for _, w in ipairs(words) do
-				inName = inName and name:find(w, 1, true) ~= nil
-				match = match and all:find(w, 1, true) ~= nil
-			end
-			if match then
-				found[#found + 1] = { n = n, weight = (n.alloc and 100 or 0) + (inName and 0 or 10) + (typeOrder[n.type] or 4), cost = n.alloc and 0 or #pathNodes(n) }
-			end
+			local name = n.dn:lower()
+			local inName = true
+			for w in p.text:lower():gmatch("%S+") do inName = inName and name:find(w, 1, true) ~= nil end
+			found[#found + 1] = { n = n, weight = (n.alloc and 100 or 0) + (inName and 0 or 10) + (typeOrder[n.type] or 4), cost = n.alloc and 0 or #pathNodes(n) }
 		end
 	end
 	table.sort(found, function(a, b)
@@ -518,46 +586,47 @@ function commands.passiva_buscar(p)
 			if c ~= a.n then steps[#steps + 1] = c.dn end
 			needsAttribute = needsAttribute or c.isAttribute == true
 		end
-		r[i] = { id = a.n.id, nome = a.n.dn, tipo = a.n.type, ascendencia = a.n.ascendancyName, alocada = a.n.alloc == true, custo = a.cost,
-			linhas = passiveLines(a.n), caminho = steps, pedeAtributo = needsAttribute, convertidas = converted }
+		r[i] = { id = a.n.id, name = a.n.dn, type = a.n.type, ascendancy = a.n.ascendancyName, allocated = a.n.alloc == true, cost = a.cost,
+			lines = passiveLines(a.n), path = steps, needsAttribute = needsAttribute, converted = converted }
 	end
-	return { lista = r, total = #found }
+	searchNodes(savedSearch)
+	return { list = r, total = #found }
 end
 
-function commands.passiva_alocar(p)
+function commands.passive_allocate(p)
 	local spec = build.spec
 	local n = spec.nodes[p.id]
 	if not n or n.alloc then error("Esta passiva já está alocada ou não existe nesta árvore.", 0) end
 	local newNodes = pathNodes(n)
 	if #newNodes == 0 then error("Não há caminho até esta passiva.", 0) end
 	for _, c in ipairs(newNodes) do
-		if c.isAttribute then spec.attributeIndex = spec:GetAttributeIndexForNodeId(c.id, p.atributo) break end
+		if c.isAttribute then spec.attributeIndex = spec:GetAttributeIndexForNodeId(c.id, p.attribute) break end
 	end
 	spec:AllocNode(n)
 	if not n.alloc then error("O motor não conseguiu alocar esta passiva.", 0) end
 	build.itemsTab:PopulateSlots()
 	recalculate()
 	local r = state()
-	r.alocadas = #newNodes
+	r.added = #newNodes
 	return r
 end
 
 -- Removes an allocated passive the way the PoB tree does on click: the nodes that only hang on it go too.
-function commands.passiva_remover(p)
+function commands.passive_remove(p)
 	local spec = build.spec
 	local n = spec.nodes[p.id]
 	if not n or not n.alloc then error("Esta passiva não está alocada nesta árvore.", 0) end
 	if n.type == "ClassStart" or n.type == "AscendClassStart" then error("A passiva inicial da classe não pode ser removida.", 0) end
-	local antes = 0
-	for _ in pairs(spec.allocNodes) do antes = antes + 1 end
+	local before = 0
+	for _ in pairs(spec.allocNodes) do before = before + 1 end
 	spec:DeallocNode(n)
 	if n.alloc then error("O motor não conseguiu remover esta passiva.", 0) end
 	build.itemsTab:PopulateSlots()
 	recalculate()
-	local depois = 0
-	for _ in pairs(spec.allocNodes) do depois = depois + 1 end
+	local after = 0
+	for _ in pairs(spec.allocNodes) do after = after + 1 end
 	local r = state()
-	r.removidas = antes - depois
+	r.removed = before - after
 	return r
 end
 
@@ -570,15 +639,15 @@ local function respond(t)
 	io.flush()
 end
 
--- "pronto" = ready. The screen waits for it.
-respond({ pronto = true })
+-- "ready" tells the screen the engine has loaded.
+respond({ ready = true })
 for line in io.lines() do
 	local p = json.decode(line)
 	if p then
-		local command = commands[p.pedido]
+		local command = commands[p.command]
 		local ok, r = xpcall(function() if not command then error("Pedido desconhecido.", 0) end return command(p) end,
 			function(e) return type(e) == "string" and e or debug.traceback(tostring(e)) end)
-		if not ok and p.pedido ~= "abrir" and lastXml then pcall(loadBuild, lastXml, lastName) end -- back to the last good state
-		respond(ok and { n = p.n, ok = r } or { n = p.n, erro = r })
+		if not ok and p.command ~= "open" and lastXml then pcall(loadBuild, lastXml, lastName) end -- back to the last good state
+		respond(ok and { n = p.n, ok = r } or { n = p.n, error = r })
 	end
 end

@@ -1,136 +1,237 @@
 'use strict';
-// Árvore de passivas, parte 6: a peça que o app usa. Junta modelo, imagens, vista, desenho e ficha,
-// e responde ao mouse, ao teclado e aos botões de zoom. Quem pede a árvore e troca a build é o app.js.
+// Tree part 6: the piece the app uses. Joins model, images, view, drawing, cards and search,
+// and answers the mouse, the keyboard, the search box and the zoom buttons. The app (app.js) asks for the tree and changes the build.
 const Tree = (() => {
   const { state } = TreeModel;
+  const T = TREE_TEXTS;
   const canvas = TreeCanvas.canvas;
-  const summary = Dom.byId('arvoreResumo');
-  let drag = null, wheelAcc = 0;
-  let voando = false, pendente = false, parada = 0;
-  const PARADA_MS = 180;  // o motor só é pedido depois que a vista fica parada este tempo
+  const summary = Dom.byId('treeSummary');
+  const searchBox = Dom.byId('treeSearch');
+  const searchCount = Dom.byId('treeSearchCount');
+  const hoverCard = Dom.byId('treeHover');
+  let drag = null, wheelAcc = 0, pointer = { x: 0, y: 0 };
+  let flying = false, queued = false, stillTimer = 0, searchTimer = 0;
+  const STILL_MS = 180;   // the engine is only asked after the view has stayed still this long
+  const SEARCH_MS = 250;  // the search runs after the person stops typing this long
+  const infoCache = new Map();  // node id -> the engine's details (tooltip lines, path)
 
-  // Pede ao motor o desenho da vista atual. Só um pedido por vez: se a vista mudar enquanto espera,
-  // pede de novo com a vista mais nova (o último pedido é o que vale).
-  function pedirDesenho() {
+  // Asks the engine for the drawing of the current view. Only one request at a time: if the view changes while waiting,
+  // it asks again with the newest view (the last request is the one that counts).
+  function requestDrawing() {
     const { width, height } = TreeViewport.size();
     if (!state.loaded || !width || !height) return;
-    if (voando) { pendente = true; return; }
-    voando = true;
-    const pedido = TreeViewport.pedido();
-    Engine.request('arvore_desenho', pedido, { silencioso: true }).then(
-      r => TreeCanvas.set(r, pedido),
+    if (flying) { queued = true; return; }
+    flying = true;
+    const request = TreeViewport.request();
+    Engine.request('tree_draw', request, { quiet: true }).then(
+      r => TreeCanvas.set(r, request),
       e => { if (e.message) error(e.message); },
     ).finally(() => {
-      voando = false;
-      if (pendente) { pendente = false; pedirDesenho(); }
+      flying = false;
+      if (queued) { queued = false; requestDrawing(); }
     });
   }
 
-  // Muda a vista (zoom ou arraste): o canvas se ajusta na hora, sem o motor. O motor é pedido quando a vista para.
-  function mudou() {
+  // The view changes (zoom or drag): the canvas adjusts at once, without the engine. The engine is asked when the view stops.
+  function changed() {
     TreeCanvas.requestDraw();
-    clearTimeout(parada);
-    parada = setTimeout(pedirDesenho, PARADA_MS);
+    clearTimeout(stillTimer);
+    stillTimer = setTimeout(requestDrawing, STILL_MS);
   }
 
   function zoomBy(delta, px, py) {
     TreeViewport.zoom(delta, px, py);
-    mudou();
+    changed();
   }
 
   function fitAll() {
     TreeViewport.reset();
-    mudou();
+    changed();
   }
 
-  // Desenha a árvore que o motor mandou para a build.
+  // ---- search: PoB highlights the matches in its own drawing, so the search only sets the text and asks for a new drawing ----
+  async function search(text) {
+    state.searchText = text.trim();
+    if (!state.loaded) return;
+    try {
+      const r = await Engine.request('tree_search', { text: state.searchText }, { quiet: true });
+      searchCount.textContent = state.searchText ? T.searchCount(r.total) : '';
+    } catch (e) {
+      if (e.message) searchCount.textContent = e.message;
+      return;
+    }
+    requestDrawing();
+  }
+
+  // ---- hover card: the name and status come from the node at once; the lines of PoB's tooltip come from the engine ----
+  function cardFor(n) {
+    const info = infoCache.get(n.id);
+    const status = n.allocated ? T.hoverBuilt
+      : n.cost === undefined ? T.costNone
+      : `${T.cost}: ${T.points(n.cost)}`;
+    const path = info && !n.allocated && info.path.length ? [Dom.h('p', { class: 'hint' }, T.hoverPath + ': ' + info.path.join(', '))] : [];
+    return [
+      Dom.h('strong', {}, n.name || T.noName),
+      Dom.h('small', {}, ' ' + (T.nodeTypes[n.type] ?? n.type)),
+      Dom.h('p', { class: 'hint' }, status),
+      info && Dom.h('ul', { class: 'lines' }, info.lines.map(line => Dom.h('li', {}, line))),
+      ...path,
+    ];
+  }
+
+  // Keeps the card inside the stage, next to the pointer.
+  function placeCard() {
+    const { width, height } = TreeViewport.size();
+    const left = Math.min(pointer.x + 16, width - hoverCard.offsetWidth - 8);
+    const top = Math.min(pointer.y + 16, height - hoverCard.offsetHeight - 8);
+    hoverCard.style.left = Math.max(8, left) + 'px';
+    hoverCard.style.top = Math.max(8, top) + 'px';
+  }
+
+  function showCard(n) {
+    hoverCard.replaceChildren(...cardFor(n));
+    hoverCard.hidden = false;
+    placeCard();
+  }
+
+  function hideCard() {
+    if (state.hovered) { state.hovered = null; TreeCanvas.requestDraw(); }
+    hoverCard.hidden = true;
+  }
+
+  async function fetchInfo(n) {
+    try {
+      const info = await Engine.request('passive_info', { id: n.id }, { quiet: true });
+      infoCache.set(n.id, info);
+      if (state.hovered === n) showCard(n);
+    } catch {
+      // keeps the short card: the engine did not give the lines
+    }
+  }
+
+  function hoverAt(px, py) {
+    pointer = { x: px, y: py };
+    const n = nodeAt(px, py);
+    if (n === state.hovered) { if (n) placeCard(); return; }
+    state.hovered = n;
+    TreeCanvas.requestDraw();
+    if (!n) { hoverCard.hidden = true; return; }
+    showCard(n);
+    if (!infoCache.has(n.id)) fetchInfo(n);
+  }
+
+  // Draws the tree the engine sent for the build.
   function show(response) {
     TreeModel.load(response);
-    summary.classList.remove('pior');
-    summary.textContent = `${state.nodes.length.toLocaleString('pt-BR')} passivas desenhadas de ${state.totalNodes.toLocaleString('pt-BR')}. Na sua build: ${state.allocated}. Árvore ${state.version.replace('_', ',')}.`;
+    infoCache.clear();
+    hoverCard.hidden = true;
+    summary.classList.remove('worse');
+    summary.textContent = T.summary(state.nodes.length.toLocaleString('pt-BR'), state.totalNodes.toLocaleString('pt-BR'), state.allocated, state.version.replace('_', ','));
     TreeDetails.show(state.selected);
-    pedirDesenho();
+    if (state.searchText) search(state.searchText); else requestDrawing();
   }
 
   function loading() {
-    if (!state.loaded) summary.textContent = 'Desenhando a árvore...';
+    if (!state.loaded) summary.textContent = T.loading;
   }
 
-  function error(texto) {
-    summary.classList.add('pior');
-    summary.textContent = texto;
+  function error(text) {
+    summary.classList.add('worse');
+    summary.textContent = text;
   }
 
-  // Chamado quando a aba aparece: a tela já tem tamanho e o desenho pode ser pedido.
+  // Called when the tab appears: the screen has a size now and the drawing can be asked.
   function appear() {
     TreeCanvas.measure();
-    pedirDesenho();
+    requestDrawing();
   }
 
-  // O nó mais perto do clique, dentro de 8 pixels, na posição que está na tela agora.
+  // The node nearest the click, within 8 pixels, at the position it has on the screen now.
   function nodeAt(px, py) {
-    let melhor = null, menor = 8;
+    let best = null, smallest = 8;
     for (const n of state.nodes) {
       const p = TreeCanvas.screenOf(n);
       if (!p) return null;
       const d = Math.hypot(p.x - px, p.y - py);
-      if (d < menor) { menor = d; melhor = n; }
+      if (d < smallest) { smallest = d; best = n; }
     }
-    return melhor;
+    return best;
   }
 
   // ---- mouse ----
   canvas.addEventListener('pointerdown', ev => {
-    drag = { x: ev.clientX, y: ev.clientY, andou: false };
+    drag = { x: ev.clientX, y: ev.clientY, moved: false };
+    hideCard();
     canvas.setPointerCapture(ev.pointerId);
   });
   canvas.addEventListener('pointermove', ev => {
-    if (!drag) return;
+    if (!drag) { hoverAt(ev.offsetX, ev.offsetY); return; }
     const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-    if (!drag.andou && Math.hypot(dx, dy) <= 4) return;
-    drag.andou = true;
+    if (!drag.moved && Math.hypot(dx, dy) <= 4) return;
+    drag.moved = true;
     drag.x = ev.clientX; drag.y = ev.clientY;
     TreeViewport.pan(dx, dy);
-    mudou();
+    changed();
   });
   canvas.addEventListener('pointerup', ev => {
-    const andou = drag?.andou;
+    const moved = drag?.moved;
     drag = null;
-    if (!andou) TreeDetails.show(nodeAt(ev.offsetX, ev.offsetY));
+    if (!moved) TreeDetails.show(nodeAt(ev.offsetX, ev.offsetY));
   });
   canvas.addEventListener('pointercancel', () => { drag = null; });
+  canvas.addEventListener('pointerleave', () => { if (!drag) hideCard(); });
   canvas.addEventListener('wheel', ev => {
     ev.preventDefault();
-    // Trackpad manda muitos pequenos movimentos: junta até passar um limite e só então muda um nível.
+    // A trackpad sends many small moves: they add up until they pass a limit, and only then the level changes.
     wheelAcc += ev.deltaY;
     if (Math.abs(wheelAcc) < 40) return;
-    const sentido = wheelAcc < 0 ? 1 : -1;
+    const direction = wheelAcc < 0 ? 1 : -1;
     wheelAcc = 0;
-    zoomBy(sentido, ev.offsetX, ev.offsetY);
+    zoomBy(direction, ev.offsetX, ev.offsetY);
   }, { passive: false });
 
-  // ---- teclado: setas movem, + e - dão zoom, 0 mostra tudo ----
+  // ---- keyboard: arrows move, + and - zoom, 0 shows everything ----
   canvas.addEventListener('keydown', ev => {
-    const passo = 40;
-    const setas = { ArrowLeft: [passo, 0], ArrowRight: [-passo, 0], ArrowUp: [0, passo], ArrowDown: [0, -passo] };
-    if (setas[ev.key]) TreeViewport.pan(setas[ev.key][0], setas[ev.key][1]);
+    const step = 40;
+    const arrows = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    if (arrows[ev.key]) TreeViewport.pan(arrows[ev.key][0], arrows[ev.key][1]);
     else if (ev.key === '+' || ev.key === '=') zoomBy(1);
     else if (ev.key === '-') zoomBy(-1);
-    else if (ev.key === '0') { fitAll(); }
+    else if (ev.key === '0') fitAll();
     else return;
     ev.preventDefault();
-    if (setas[ev.key]) mudou();
+    if (arrows[ev.key]) changed();
   });
 
-  // ---- botões e tamanho ----
-  Dom.byId('arvoreMais').onclick = () => zoomBy(1);
-  Dom.byId('arvoreMenos').onclick = () => zoomBy(-1);
-  Dom.byId('arvoreTudo').onclick = fitAll;
+  // ---- search box and buttons ----
+  searchBox.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => search(searchBox.value), SEARCH_MS);
+  });
+  Dom.byId('treeSearchClear').onclick = () => {
+    clearTimeout(searchTimer);
+    searchBox.value = '';
+    search('');
+  };
+  Dom.byId('treeIn').onclick = () => zoomBy(1);
+  Dom.byId('treeOut').onclick = () => zoomBy(-1);
+  Dom.byId('treeFit').onclick = fitAll;
   new ResizeObserver(() => {
     TreeCanvas.measure();
-    pedirDesenho();
+    requestDrawing();
     TreeCanvas.requestDraw();
   }).observe(canvas);
+
+  // Texts of the tree screen come from texts.js (TREE_TEXTS), not from the HTML.
+  document.querySelector('#tree .buttons').setAttribute('aria-label', T.zoomGroup);
+  for (const [id, text, hint] of [['treeOut', T.zoomOut, T.zoomOutHint], ['treeIn', T.zoomIn, T.zoomInHint], ['treeFit', T.fitAll, T.fitAllHint]]) {
+    Dom.byId(id).textContent = text;
+    Dom.byId(id).title = hint;
+  }
+  searchBox.placeholder = T.searchPlaceholder;
+  Dom.byId('treeSearchLabel').textContent = T.searchLabel;
+  Dom.byId('treeSearchClear').textContent = T.searchClear;
+  canvas.setAttribute('aria-label', T.canvasLabel);
 
   TreeArt.init(TreeCanvas.requestDraw);
   TreeDetails.show(null);

@@ -8,64 +8,72 @@
 </head>
 <body>
 <header>
-  <div class="quem"><strong id="nome">Oficina de Builds</strong><span id="personagem"></span></div>
-  <span id="situacao" role="status"></span>
-  <button id="desfazer" disabled title="Volta à build de antes da última mudança">Desfazer</button>
-  <button id="abrir">Abrir build</button>
-  <button id="salvar" class="forte" disabled>Salvar cópia</button>
+  <div class="who"><strong id="name">Oficina de Builds</strong><span id="character"></span></div>
+  <span id="status" role="status"></span>
+  <button id="undo" disabled title="Volta à build de antes da última mudança">Desfazer</button>
+  <button id="open">Abrir build</button>
+  <button id="save" class="strong" disabled>Salvar cópia</button>
 </header>
-<div id="recado" role="alert" hidden><span></span><button id="recadoAcao" hidden></button><button id="recadoFechar">Fechar</button></div>
+<div id="notice" role="alert" hidden><span></span><button id="noticeAction" hidden></button><button id="noticeClose">Fechar</button></div>
 
-<main id="vazio">
+<main id="empty">
   <h1>Abra uma build para começar</h1>
   <ol>
     <li><strong>Abra</strong> o arquivo .xml que o Path of Building salva.</li>
     <li><strong>Mude</strong> um item ou uma passiva e veja na hora se ficou melhor ou pior.</li>
     <li><strong>Salve</strong> uma cópia. O arquivo que você abriu nunca é alterado.</li>
   </ol>
-  <button id="abrir2" class="forte">Escolher arquivo</button>
+  <button id="open2" class="strong">Escolher arquivo</button>
 </main>
 
-<main id="oficina" hidden>
-  <section id="resultado" aria-label="Resultado">
-    <div id="manchete" class="cartao"></div>
-    <div id="defesa" class="cartao"></div>
-    <div id="contexto" class="cartao"></div>
+<main id="workshop" hidden>
+  <section id="result" aria-label="Resultado">
+    <div id="headline" class="card"></div>
+    <div id="defense" class="card"></div>
+    <div id="context" class="card"></div>
   </section>
   <section id="editor" aria-label="Mudar a build">
-    <div id="mudanca" role="status" hidden></div>
+    <div id="change" role="status" hidden></div>
     <div role="tablist">
-      <button role="tab" id="abaItens" aria-controls="itens" aria-selected="true">Equipamento</button>
-      <button role="tab" id="abaPassivas" aria-controls="passivas" aria-selected="false">Passivas</button>
-      <button role="tab" id="abaArvore" aria-controls="arvore" aria-selected="false">Árvore</button>
-      <button role="tab" id="abaNumeros" aria-controls="numeros" aria-selected="false">Todos os números</button>
-      <button role="tab" id="abaAvisos" aria-controls="avisos" aria-selected="false">Avisos <b id="quantosAvisos"></b></button>
+      <button role="tab" id="tabItems" aria-controls="items" aria-selected="true">Equipamento</button>
+      <button role="tab" id="tabPassives" aria-controls="passives" aria-selected="false">Passivas</button>
+      <button role="tab" id="tabTree" aria-controls="tree" aria-selected="false">Árvore</button>
+      <button role="tab" id="tabNumbers" aria-controls="numbers" aria-selected="false">Todos os números</button>
+      <button role="tab" id="tabWarnings" aria-controls="warnings" aria-selected="false">Avisos <b id="warningCount"></b></button>
     </div>
-    <div id="itens" role="tabpanel" aria-labelledby="abaItens">
-      <div id="espacos"></div>
+    <div id="items" role="tabpanel" aria-labelledby="tabItems">
+      <div id="slots"></div>
       <div id="item"></div>
     </div>
-    <div id="passivas" role="tabpanel" aria-labelledby="abaPassivas" hidden>
-      <label>O que você quer melhorar? <input id="busca" type="search" placeholder="Nome ou efeito, em inglês. Ex.: spell damage" autocomplete="off" spellcheck="false"></label>
-      <div id="atalhos"></div>
-      <p id="pontos" class="dica"></p>
-      <div class="achadas"><p id="achadas"></p><label>Pontos de atributo no caminho viram <select id="atributo"><option value="1">Strength</option><option value="2">Dexterity</option><option value="3">Intelligence</option></select></label></div>
-      <ul id="lista"></ul>
+    <div id="passives" role="tabpanel" aria-labelledby="tabPassives" hidden>
+      <label>O que você quer melhorar? <input id="search" type="search" placeholder="Nome ou efeito, em inglês. Ex.: spell damage" autocomplete="off" spellcheck="false"></label>
+      <div id="shortcuts"></div>
+      <p id="points" class="hint"></p>
+      <div class="found-bar"><p id="foundText"></p><label>Pontos de atributo no caminho viram <select id="attribute"><option value="1">Strength</option><option value="2">Dexterity</option><option value="3">Intelligence</option></select></label></div>
+      <ul id="list"></ul>
     </div>
-    <div id="arvore" role="tabpanel" aria-labelledby="abaArvore" hidden>
-      <div class="arvore-topo">
-        <p id="arvoreResumo" class="dica" role="status"></p>
-        <div class="botoes" role="group" aria-label="Zoom da árvore">
-          <button id="arvoreMenos" title="Afastar (tecla -)">Afastar</button>
-          <button id="arvoreMais" title="Aproximar (tecla +)">Aproximar</button>
-          <button id="arvoreTudo" title="Ver a árvore inteira (tecla 0)">Ver tudo</button>
+    <div id="tree" role="tabpanel" aria-labelledby="tabTree" hidden>
+      <div class="tree-top">
+        <p id="treeSummary" class="hint" role="status"></p>
+        <div class="buttons" role="group">
+          <button id="treeOut"></button>
+          <button id="treeIn"></button>
+          <button id="treeFit"></button>
         </div>
       </div>
-      <div id="arvorePalco"><canvas id="arvoreTela" tabindex="0" aria-label="Mapa da árvore de passivas. Setas movem, + e - dão zoom, clique numa passiva para ver o nome."></canvas></div>
-      <div id="arvoreDetalhe" class="ficha" aria-live="polite"></div>
+      <div class="tree-search">
+        <label><span id="treeSearchLabel"></span> <input id="treeSearch" type="search" autocomplete="off" spellcheck="false"></label>
+        <button id="treeSearchClear"></button>
+        <p id="treeSearchCount" class="hint" role="status"></p>
+      </div>
+      <div id="treeStage">
+        <canvas id="treeCanvas" tabindex="0"></canvas>
+        <div id="treeHover" class="hover-card" role="tooltip" hidden></div>
+      </div>
+      <div id="treeDetail" class="detail" aria-live="polite"></div>
     </div>
-    <div id="numeros" role="tabpanel" aria-labelledby="abaNumeros" hidden></div>
-    <div id="avisos" role="tabpanel" aria-labelledby="abaAvisos" hidden></div>
+    <div id="numbers" role="tabpanel" aria-labelledby="tabNumbers" hidden></div>
+    <div id="warnings" role="tabpanel" aria-labelledby="tabWarnings" hidden></div>
   </section>
 </main>
 <footer>Contas feitas pelo motor do Path of Building Community v0.25.0 (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>
@@ -81,7 +89,7 @@
 <script src="js/views/items.js"></script>
 <script src="js/views/passives.js"></script>
 <script src="js/views/warnings.js"></script>
-<script src="tree/pob/tamanhos.js"></script>
+<script src="tree/pob/sizes.js"></script>
 <script src="js/tree/model.js"></script>
 <script src="js/tree/art.js"></script>
 <script src="js/tree/viewport.js"></script>

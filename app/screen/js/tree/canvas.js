@@ -1,20 +1,20 @@
 'use strict';
-// Árvore de passivas, parte 4: repete no canvas a lista de desenho que o próprio PoB fez (pedido arvore_desenho), na mesma ordem.
-// Imagens, quadrados com textura e retângulos; o texto da árvore não entra. O anel do nó escolhido é da tela.
-// Enquanto o motor não devolve o desenho da vista nova, a lista antiga é ajustada para a vista atual (zoom e arraste ficam suaves).
+// Tree part 4: repeats on the canvas the drawing list PoB made (the tree_draw command), in the same order.
+// Images, textured quads and rectangles; the tree's text is not included. The ring of the clicked node and of the hovered node is drawn here, in screen pixels.
+// While the engine has not sent the drawing of the new view, the old list is adjusted to the current view (zoom and drag stay smooth).
 const TreeCanvas = (() => {
-  const canvas = Dom.byId('arvoreTela');
+  const canvas = Dom.byId('treeCanvas');
   const ctx = canvas.getContext('2d');
   const { state } = TreeModel;
   let dpr = 1, frame = 0;
-  let ops = [], arquivos = [];
-  let base = null;             // { nivel, vista: {k,x,y} } do último desenho que o motor devolveu
-  const tingidas = new Map();  // arquivo + cor -> textura já tingida
+  let ops = [], files = [];
+  let base = null;             // { level, view: {k,x,y} } from the last drawing the engine returned
+  const tinted = new Map();    // file + colour -> tinted texture
 
-  // Pede um desenho só uma vez por quadro.
+  // Asks for a drawing only once per frame.
   function requestDraw() { if (!frame) frame = requestAnimationFrame(draw); }
 
-  // Lê o tamanho do canvas na tela e acerta a resolução (com a densidade da tela).
+  // Reads the canvas size on screen and sets the resolution (with the screen's pixel density).
   function measure() {
     const r = canvas.getBoundingClientRect();
     dpr = window.devicePixelRatio || 1;
@@ -23,49 +23,49 @@ const TreeCanvas = (() => {
     canvas.height = Math.round(r.height * dpr);
   }
 
-  // A lista nova que o motor mandou, e o pedido que a gerou.
-  function set(r, pedido) { ops = r.ops; arquivos = r.arquivos; base = { nivel: pedido.nivel, vista: r.vista }; requestDraw(); }
+  // The new list the engine sent, and the request that made it.
+  function set(r, request) { ops = r.ops; files = r.files; base = { level: request.level, view: r.view }; requestDraw(); }
 
-  // Como a vista atual se compara com a do desenho: escala f e deslocamento (tx, ty), em pixels da tela.
-  // Com a mesma vista, f é 1 e o deslocamento é zero.
-  function mapa() {
+  // How the current view compares with the drawing's: scale f and offset (tx, ty), in screen pixels.
+  // With the same view, f is 1 and the offset is zero.
+  function mapping() {
     const p = TreeViewport.view(), { width: W, height: H } = TreeViewport.size();
-    const f = 1.2 ** (p.nivel - base.nivel);
-    return { f, tx: p.x + W / 2 - f * base.vista.x, ty: p.y + H / 2 - f * base.vista.y };
+    const f = 1.2 ** (p.level - base.level);
+    return { f, tx: p.x + W / 2 - f * base.view.x, ty: p.y + H / 2 - f * base.view.y };
   }
 
-  // Onde um nó aparece agora na tela (usado no clique).
+  // Where a node appears on the screen now (used by the click and the hover).
   function screenOf(n) {
     if (!base) return null;
-    const { f, tx, ty } = mapa(), { k, x, y } = base.vista;
+    const { f, tx, ty } = mapping(), { k, x, y } = base.view;
     return { x: f * (n.x * k + x) + tx, y: f * (n.y * k + y) + ty };
   }
 
   const byte = x => Math.min(255, Math.max(0, Math.round(x * 255)));
-  const cor = c => `rgba(${byte(c[0])}, ${byte(c[1])}, ${byte(c[2])}, ${c[3]})`;
-  const branca = c => c[0] === 1 && c[1] === 1 && c[2] === 1;
+  const colour = c => `rgba(${byte(c[0])}, ${byte(c[1])}, ${byte(c[2])}, ${c[3]})`;
+  const white = c => c[0] === 1 && c[1] === 1 && c[2] === 1;
 
-  // A textura com a cor da chamada: o PoB tinge as imagens com SetDrawColor. A cor é multiplicada e o alfa fica o da imagem.
-  function tingida(chave, img, c) {
-    const id = chave + '|' + c.join();
-    let t = tingidas.get(id);
+  // The texture with the colour of the call: PoB tints images with SetDrawColor. The colour is multiplied and the alpha stays the image's.
+  function tint(key, img, c) {
+    const id = key + '|' + c.join();
+    let t = tinted.get(id);
     if (t) return t;
     t = document.createElement('canvas');
     t.width = img.naturalWidth; t.height = img.naturalHeight;
     const g = t.getContext('2d');
     g.drawImage(img, 0, 0);
     g.globalCompositeOperation = 'multiply';
-    g.fillStyle = cor([c[0], c[1], c[2], 1]);
+    g.fillStyle = colour([c[0], c[1], c[2], 1]);
     g.fillRect(0, 0, t.width, t.height);
     g.globalCompositeOperation = 'destination-in';
     g.drawImage(img, 0, 0);
-    tingidas.set(id, t);
+    tinted.set(id, t);
     return t;
   }
 
-  // Um triângulo com textura: a parte `s` da imagem (em pixels) vai para o triângulo `d` na tela.
-  // A transformação afim leva os três pontos da imagem aos três da tela; o recorte deixa só o triângulo.
-  function triangulo(img, s, d) {
+  // A textured triangle: the part `s` of the image (in pixels) goes to the triangle `d` on the screen.
+  // The affine transform takes the three image points to the three screen points; the clip leaves only the triangle.
+  function triangle(img, s, d) {
     const ux1 = s[1][0] - s[0][0], uy1 = s[1][1] - s[0][1], ux2 = s[2][0] - s[0][0], uy2 = s[2][1] - s[0][1];
     const det = ux1 * uy2 - ux2 * uy1;
     if (!det) return;
@@ -87,63 +87,62 @@ const TreeCanvas = (() => {
     ctx.restore();
   }
 
-  // Imagem com um pedaço da textura (tc: esquerda, topo, direita, base, em fração da imagem).
-  function imagem(o) {
-    const chave = arquivos[o.a - 1];
-    const img0 = TreeArt.image(chave);
-    // complete: naturalWidth já tem valor antes de a imagem estar pronta; desenhar nesse ponto não pinta nada,
-    // e a textura tingida ficava guardada como cinza opaco.
+  // Image with a piece of the texture (texCoords: left, top, right, bottom, as a fraction of the image).
+  function drawImage(o) {
+    const key = files[o.file - 1];
+    const img0 = TreeArt.image(key);
+    // complete: naturalWidth has a value before the image is ready; drawing at that moment paints nothing,
+    // and the tinted texture was kept as opaque grey.
     if (!img0.complete || !img0.naturalWidth) return;
-    const img = branca(o.c) ? img0 : tingida(chave, img0, o.c);
+    const img = white(o.c) ? img0 : tint(key, img0, o.c);
     const W = img0.naturalWidth, H = img0.naturalHeight;
     let sx = 0, sy = 0, sw = W, sh = H;
-    if (o.tc) { sx = o.tc[0] * W; sy = o.tc[1] * H; sw = (o.tc[2] - o.tc[0]) * W; sh = (o.tc[3] - o.tc[1]) * H; }
+    if (o.texCoords) { sx = o.texCoords[0] * W; sy = o.texCoords[1] * H; sw = (o.texCoords[2] - o.texCoords[0]) * W; sh = (o.texCoords[3] - o.texCoords[1]) * H; }
     if (!sw || !sh) return;
     ctx.globalAlpha = o.c[3];
-    ctx.drawImage(img, sx, sy, sw, sh, o.x, o.y, o.w, o.h);
+    ctx.drawImage(img, sx, sy, sw, sh, o.x, o.y, o.width, o.height);
   }
 
-  // Quadrado: com textura, vira dois triângulos; sem textura, é preenchido com a cor.
-  function quadrado(o) {
-    const p = [[o.p[0], o.p[1]], [o.p[2], o.p[3]], [o.p[4], o.p[5]], [o.p[6], o.p[7]]];
-    const chave = o.a !== undefined ? arquivos[o.a - 1] : null;
-    const img0 = chave ? TreeArt.image(chave) : null;
+  // Quad: with a texture it becomes two triangles; without one it is filled with the colour.
+  function quad(o) {
+    const p = [[o.quad[0], o.quad[1]], [o.quad[2], o.quad[3]], [o.quad[4], o.quad[5]], [o.quad[6], o.quad[7]]];
+    const key = o.file !== undefined ? files[o.file - 1] : null;
+    const img0 = key ? TreeArt.image(key) : null;
     if (!img0 || !img0.complete || !img0.naturalWidth) {
-      if (chave) return; // textura ainda não chegou: o desenho de novo vem quando ela carregar
+      if (key) return; // texture not here yet: the drawing comes again when it loads
       ctx.globalAlpha = 1;
-      ctx.fillStyle = cor(o.c);
+      ctx.fillStyle = colour(o.c);
       ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]);
       for (let i = 1; i < 4; i++) ctx.lineTo(p[i][0], p[i][1]);
       ctx.closePath(); ctx.fill();
       return;
     }
-    const img = branca(o.c) ? img0 : tingida(chave, img0, o.c);
+    const img = white(o.c) ? img0 : tint(key, img0, o.c);
     const W = img0.naturalWidth, H = img0.naturalHeight;
-    const s = o.tc ? [0, 1, 2, 3].map(i => [o.tc[2 * i] * W, o.tc[2 * i + 1] * H]) : [[0, 0], [W, 0], [W, H], [0, H]];
+    const s = o.texCoords ? [0, 1, 2, 3].map(i => [o.texCoords[2 * i] * W, o.texCoords[2 * i + 1] * H]) : [[0, 0], [W, 0], [W, H], [0, H]];
     ctx.globalAlpha = o.c[3];
-    triangulo(img, [s[0], s[1], s[2]], [p[0], p[1], p[2]]);
-    triangulo(img, [s[0], s[2], s[3]], [p[0], p[2], p[3]]);
+    triangle(img, [s[0], s[1], s[2]], [p[0], p[1], p[2]]);
+    triangle(img, [s[0], s[2], s[3]], [p[0], p[2], p[3]]);
   }
 
-  // Retângulo de cor (sem textura).
-  function retangulo(o) {
+  // Colour rectangle (no texture).
+  function rectangle(o) {
     ctx.globalAlpha = 1;
-    ctx.fillStyle = cor(o.c);
-    ctx.fillRect(o.x, o.y, o.w, o.h);
+    ctx.fillStyle = colour(o.c);
+    ctx.fillRect(o.x, o.y, o.width, o.height);
   }
 
-  // O anel em volta do nó escolhido: fica por cima, em pixels da tela.
-  function drawSelected() {
-    const n = state.selected;
+  // A ring around a node, on top, in screen pixels.
+  function ring(n, radius, stroke, lineWidth) {
     const p = n && screenOf(n);
     if (!p) return;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#ece9e2';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -155,14 +154,15 @@ const TreeCanvas = (() => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!base) return;
-    const { f, tx, ty } = mapa();
+    const { f, tx, ty } = mapping();
     ctx.setTransform(dpr * f, 0, 0, dpr * f, dpr * tx, dpr * ty);
     for (const o of ops) {
-      if (o.k === 'i') imagem(o);
-      else if (o.k === 'q') quadrado(o);
-      else if (o.k === 'r') retangulo(o);
+      if (o.kind === 'i') drawImage(o);
+      else if (o.kind === 'q') quad(o);
+      else if (o.kind === 'r') rectangle(o);
     }
-    drawSelected();
+    if (state.hovered && state.hovered !== state.selected) ring(state.hovered, 7, '#e8c26a', 2);
+    ring(state.selected, 9, '#ece9e2', 2);
   }
 
   return { requestDraw, measure, set, screenOf, canvas };

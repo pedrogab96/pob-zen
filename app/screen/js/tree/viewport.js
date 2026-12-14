@@ -1,50 +1,50 @@
 'use strict';
-// Árvore de passivas, parte 3: a vista. O zoom é local e contínuo (como na main): o nível pode ser fracionário
-// e o ponto sob o mouse fica no lugar. O motor não entra no zoom nem no arraste; ele só é pedido quando a vista para (tree.js).
+// Tree part 3: the view. The zoom is local and continuous (as in the PoB main): the level can be fractional
+// and the point under the mouse stays put. The engine is not part of the zoom or the drag; it is only asked when the view stops (tree.js).
 const TreeViewport = (() => {
-  const pob = { nivel: 3, zoomX: 0, zoomY: 0 };   // nível e deslocamento da vista atual (o nível pode ser fracionário)
-  const NIVEL_PADRAO = 3, NIVEL_MAX = 20;
+  const current = { level: 3, zoomX: 0, zoomY: 0 };   // level and offset of the current view (the level can be fractional)
+  const DEFAULT_LEVEL = 3, MAX_LEVEL = 20;
   let width = 0, height = 0;
 
   function resize(w, h) { width = w; height = h; }
   function size() { return { width, height }; }
 
-  // A vista padrão do PoB (nível 3, centro): mostra a árvore inteira.
-  function reset() { pob.nivel = NIVEL_PADRAO; pob.zoomX = 0; pob.zoomY = 0; }
+  // PoB's default view (level 3, centred): shows the whole tree.
+  function reset() { current.level = DEFAULT_LEVEL; current.zoomX = 0; current.zoomY = 0; }
 
-  // Limite do deslocamento, como o PoB faz ao desenhar.
-  function limitar(nivel, x, y) {
-    const fator = 1.2 ** nivel * 2 / 3;
+  // Limit of the offset, as PoB does when drawing.
+  function clamp(level, x, y) {
+    const factor = 1.2 ** level * 2 / 3;
     return {
-      x: Math.min(Math.max(x, -width * fator), width * fator),
-      y: Math.min(Math.max(y, -height * fator), height * fator),
+      x: Math.min(Math.max(x, -width * factor), width * factor),
+      y: Math.min(Math.max(y, -height * factor), height * factor),
     };
   }
 
-  // Aproxima ou afasta em torno de um ponto da tela: o ponto sob o mouse fica parado.
+  // Zooms in or out around a point on the screen: the point under the mouse stays put.
   function zoom(delta, px = width / 2, py = height / 2) {
-    const nivel = Math.min(Math.max(pob.nivel + delta, 0), NIVEL_MAX);
-    const fator = 1.2 ** (nivel - pob.nivel);
+    const level = Math.min(Math.max(current.level + delta, 0), MAX_LEVEL);
+    const factor = 1.2 ** (level - current.level);
     const relX = px - width / 2, relY = py - height / 2;
-    const p = limitar(nivel, relX + (pob.zoomX - relX) * fator, relY + (pob.zoomY - relY) * fator);
-    pob.zoomX = p.x; pob.zoomY = p.y;
-    pob.nivel = nivel;
+    const p = clamp(level, relX + (current.zoomX - relX) * factor, relY + (current.zoomY - relY) * factor);
+    current.zoomX = p.x; current.zoomY = p.y;
+    current.level = level;
   }
 
   function pan(dx, dy) {
-    const p = limitar(pob.nivel, pob.zoomX + dx, pob.zoomY + dy);
-    pob.zoomX = p.x; pob.zoomY = p.y;
+    const p = clamp(current.level, current.zoomX + dx, current.zoomY + dy);
+    current.zoomX = p.x; current.zoomY = p.y;
   }
 
-  // A vista atual, com o nível exato. O desenho local usa esta vista.
-  function view() { return { nivel: pob.nivel, x: pob.zoomX, y: pob.zoomY, largura: width, altura: height }; }
+  // The current view, with the exact level. The local drawing uses this view.
+  function view() { return { level: current.level, x: current.zoomX, y: current.zoomY, width, height }; }
 
-  // O pedido ao motor: nível inteiro mais próximo e a posição limitada para esse nível.
-  function pedido() {
-    const nivel = Math.round(pob.nivel);
-    const p = limitar(nivel, pob.zoomX, pob.zoomY);
-    return { nivel, x: p.x, y: p.y, largura: width, altura: height };
+  // The request to the engine: nearest whole level and the offset limited for that level.
+  function request() {
+    const level = Math.round(current.level);
+    const p = clamp(level, current.zoomX, current.zoomY);
+    return { level, x: p.x, y: p.y, width, height };
   }
 
-  return { resize, size, reset, zoom, pan, view, pedido };
+  return { resize, size, reset, zoom, pan, view, request };
 })();

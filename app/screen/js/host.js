@@ -1,11 +1,11 @@
 'use strict';
-// Ponte com o app (WebView2): manda mensagens para a janela e entrega a ela as respostas por tipo.
+// Bridge with the app (WebView2): sends messages to the window and hands it the replies by type.
 const Host = (() => {
   const webview = window.chrome.webview;
   const handlers = {};
-  webview.addEventListener('message', ({ data }) => handlers[data.tipo]?.(data));
+  webview.addEventListener('message', ({ data }) => handlers[data.type]?.(data));
   return {
-    send(tipo, corpo = {}) { webview.postMessage({ tipo, ...corpo }); },
-    on(tipo, fn) { handlers[tipo] = fn; },
+    send(type, body = {}) { webview.postMessage({ type, ...body }); },
+    on(type, fn) { handlers[type] = fn; },
   };
 })();

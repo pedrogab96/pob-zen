@@ -1,43 +1,46 @@
 'use strict';
-// Ajudas de tela: achar elementos, montar HTML, formatar números e mostrar avisos.
+// Screen helpers: find elements, build HTML, format numbers and show notices.
 const Dom = (() => {
   const byId = id => document.getElementById(id);
 
-  // Cria um elemento. Atributo que começa com "on" vira evento; true vira atributo vazio; false e null somem.
-  function h(tag, atributos, ...filhos) {
+  // Creates an element. An attribute starting with "on" becomes an event; true becomes an empty attribute; false and null are left out.
+  function h(tag, attributes, ...children) {
     const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(atributos ?? {})) {
-      if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-      else if (v === true) e.setAttribute(k, '');
-      else if (v !== false && v != null) e.setAttribute(k, v);
+    for (const [key, value] of Object.entries(attributes ?? {})) {
+      if (key.startsWith('on')) e.addEventListener(key.slice(2), value);
+      else if (value === true) e.setAttribute(key, '');
+      else if (value !== false && value != null) e.setAttribute(key, value);
     }
-    e.append(...filhos.flat().filter(f => f != null && f !== false));
+    e.append(...children.flat().filter(child => child != null && child !== false));
     return e;
   }
 
-  const numero = (n, casas) => n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  const formatNumber = (n, decimals) => n.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
-  // Quanto mudou entre duas medidas. Sem mudança visível, devolve null.
-  function diferenca(agora, era) {
-    if (agora?.n === undefined || era?.n === undefined) return agora?.texto === era?.texto ? null : { texto: 'mudou', classe: '' };
-    const d = agora.n - era.n;
-    if (Math.abs(d) < 0.5 * 10 ** -agora.casas) return null;
-    return { texto: (d > 0 ? '+' : '−') + numero(Math.abs(d), agora.casas) + (agora.sufixo ?? ''), classe: d > 0 !== !!agora.menorMelhor ? 'melhor' : 'pior' };
+  // How much a value changed between two readings. Without a visible change, returns null.
+  function difference(now, before) {
+    if (now?.n === undefined || before?.n === undefined) return now?.text === before?.text ? null : { text: 'mudou', className: '' };
+    const d = now.n - before.n;
+    if (Math.abs(d) < 0.5 * 10 ** -now.decimals) return null;
+    return {
+      text: (d > 0 ? '+' : '−') + formatNumber(Math.abs(d), now.decimals) + (now.suffix ?? ''),
+      className: d > 0 !== !!now.lowerIsBetter ? 'better' : 'worse',
+    };
   }
-  const marca = d => d ? h('em', { class: d.classe }, d.texto) : '';
+  const mark = d => d ? h('em', { class: d.className }, d.text) : '';
 
-  // Uma linha de efeito de item ou passiva. Linha que o motor não calcula sai apagada.
-  const statLine = l => h('li', { class: l.fora ? 'naoconta' : null }, l.t, l.fora && h('small', {}, ' (o motor não calcula)'));
+  // One line of an item or passive effect. A line the engine does not calculate is shown faded.
+  const statLine = line => h('li', { class: line.outside ? 'not-counted' : null }, line.text, line.outside && h('small', {}, ' (o motor não calcula)'));
 
-  // Faixa de aviso no topo. Texto vazio esconde a faixa.
-  function notice(texto, erro = false, acao) {
-    const r = byId('recado');
-    r.hidden = !texto;
-    r.classList.toggle('erro', erro);
-    r.firstElementChild.textContent = texto;
-    byId('recadoAcao').hidden = !acao;
-    if (acao) { byId('recadoAcao').textContent = acao[0]; byId('recadoAcao').onclick = acao[1]; }
+  // Notice bar at the top. Empty text hides the bar.
+  function notice(text, isError = false, action) {
+    const box = byId('notice');
+    box.hidden = !text;
+    box.classList.toggle('error', isError);
+    box.firstElementChild.textContent = text;
+    byId('noticeAction').hidden = !action;
+    if (action) { byId('noticeAction').textContent = action[0]; byId('noticeAction').onclick = action[1]; }
   }
 
-  return { byId, h, numero, diferenca, marca, statLine, notice };
+  return { byId, h, formatNumber, difference, mark, statLine, notice };
 })();

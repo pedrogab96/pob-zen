@@ -1,35 +1,35 @@
 'use strict';
-// Passivas: a busca, os atalhos, os pontos da build e o botão de alocar cada passiva.
+// Passives: the search, the shortcuts, the build's points and the button that allocates each passive.
 const Passives = (() => {
   const { h } = Dom;
   const byId = Dom.byId;
   const pointsLabel = n => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 
   function renderPoints() {
-    const [p, c1, c2, asc] = State.current.pontos.map(x => x.join(' de '));
-    byId('pontos').textContent = `Pontos usados: ${p}. Conjunto de armas 1: ${c1}. Conjunto de armas 2: ${c2}. Ascendência: ${asc}.`;
+    const [used, weapon1, weapon2, asc] = State.current.points.map(x => x.join(' de '));
+    byId('points').textContent = `Pontos usados: ${used}. Conjunto de armas 1: ${weapon1}. Conjunto de armas 2: ${weapon2}. Ascendência: ${asc}.`;
   }
 
-  // Pontos de atributo no caminho: começa no atributo que a build mais usa.
+  // Attribute points on the path: starts with the attribute the build uses most.
   function setDefaultAttribute(a) {
-    byId('atributo').value = a.Strength >= a.Dexterity && a.Strength >= a.Intelligence ? 1 : a.Dexterity >= a.Intelligence ? 2 : 3;
+    byId('attribute').value = a.Strength >= a.Dexterity && a.Strength >= a.Intelligence ? 1 : a.Dexterity >= a.Intelligence ? 2 : 3;
   }
 
   function renderFound() {
-    const achados = State.found;
-    byId('achadas').textContent = !achados ? 'Escolha um atalho acima ou digite pelo menos 2 letras.'
-      : !achados.total ? 'Nenhuma passiva encontrada. Tente outra palavra em inglês.'
-      : achados.total > achados.lista.length ? `${achados.total} passivas encontradas. Estas são as ${achados.lista.length} primeiras: escreva mais para reduzir.`
-      : `${achados.total} ${achados.total === 1 ? 'passiva encontrada' : 'passivas encontradas'}.`;
-    byId('lista').replaceChildren(...(achados?.lista ?? []).map(n => h('li', { 'data-id': n.id },
-      h('div', {}, h('strong', {}, n.nome), h('small', {}, ` ${PASSIVE_TYPES[n.tipo] ?? n.tipo}${n.ascendencia ? ', ' + n.ascendencia : ''}`),
-        h('ul', { class: 'linhas' }, n.linhas.map(Dom.statLine)),
-        n.caminho.length > 0 && h('p', { class: 'dica' }, 'Passa por: ' + n.caminho.join(', ')),
-        n.convertidas > 0 && h('p', { class: 'dica' }, `Também passa ${n.convertidas} ${n.convertidas === 1 ? 'passiva' : 'passivas'} de conjunto de armas para os pontos normais.`),
-        n.pedeAtributo && h('p', { class: 'dica' }, 'Há pontos de atributo no caminho. Escolha acima no que eles viram.')),
-      n.alocada ? h('span', { class: 'dica' }, 'Já alocada')
-        : h('button', { class: 'forte', onclick: () => Build.change(r => `Passiva ${n.nome} alocada por ${pointsLabel(r.alocadas)}`, 'passiva_alocar', { id: n.id, atributo: Number(byId('atributo').value) }) },
-          `Alocar (${pointsLabel(n.custo)})`))));
+    const found = State.found;
+    byId('foundText').textContent = !found ? 'Escolha um atalho acima ou digite pelo menos 2 letras.'
+      : !found.total ? 'Nenhuma passiva encontrada. Tente outra palavra em inglês.'
+      : found.total > found.list.length ? `${found.total} passivas encontradas. Estas são as ${found.list.length} primeiras: escreva mais para reduzir.`
+      : `${found.total} ${found.total === 1 ? 'passiva encontrada' : 'passivas encontradas'}.`;
+    byId('list').replaceChildren(...(found?.list ?? []).map(n => h('li', { 'data-id': n.id },
+      h('div', {}, h('strong', {}, n.name), h('small', {}, ` ${PASSIVE_TYPES[n.type] ?? n.type}${n.ascendancy ? ', ' + n.ascendancy : ''}`),
+        h('ul', { class: 'lines' }, n.lines.map(Dom.statLine)),
+        n.path.length > 0 && h('p', { class: 'hint' }, 'Passa por: ' + n.path.join(', ')),
+        n.converted > 0 && h('p', { class: 'hint' }, `Também passa ${n.converted} ${n.converted === 1 ? 'passiva' : 'passivas'} de conjunto de armas para os pontos normais.`),
+        n.needsAttribute && h('p', { class: 'hint' }, 'Há pontos de atributo no caminho. Escolha acima no que eles viram.')),
+      n.allocated ? h('span', { class: 'hint' }, 'Já alocada')
+        : h('button', { class: 'strong', onclick: () => Build.change(r => `Passiva ${n.name} alocada por ${pointsLabel(r.added)}`, 'passive_allocate', { id: n.id, attribute: Number(byId('attribute').value) }) },
+          `Alocar (${pointsLabel(n.cost)})`))));
   }
 
   return { renderPoints, renderFound, setDefaultAttribute };

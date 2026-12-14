@@ -1,10 +1,10 @@
 'use strict';
-// Resultado: manchete (dano), defesas (EHP e maior golpe) e o que as contas consideram.
+// Result: headline (damage), defences (EHP and biggest hit) and what the numbers consider.
 const Summary = (() => {
-  const { h, marca, numero } = Dom;
+  const { h, mark } = Dom;
   const byId = Dom.byId;
 
-  const enemyName = () => ENEMIES[State.current.inimigo.tipoId] ?? State.current.inimigo.tipo ?? 'inimigo não definido';
+  const enemyName = () => ENEMIES[State.current.enemy.typeId] ?? State.current.enemy.type ?? 'inimigo não definido';
 
   function render() {
     headline();
@@ -12,49 +12,49 @@ const Summary = (() => {
     context();
   }
 
-  // O que importa primeiro: quanto a build bate.
+  // What matters first: how hard the build hits.
   function headline() {
     const e = State.current, k = e.skill;
-    byId('manchete').replaceChildren(
-      h('h2', {}, k.media ? 'Dano médio' : 'Dano por segundo'),
-      h('p', { class: 'grande dano' }, h('strong', { id: 'dano' }, k.texto), marca(State.previous && Dom.diferenca(State.damageOf(e), State.damageOf(State.previous)))),
-      h('p', { class: 'dica' }, `${k.minion ?? k.nome} contra ${enemyName()}, nível ${e.inimigo.nivel}`),
-      k.desligada !== undefined ? h('p', { class: 'pior' }, 'O motor não calcula esta skill assim: ' + (k.desligada || 'skill desligada')) : '');
+    byId('headline').replaceChildren(
+      h('h2', {}, k.average ? 'Dano médio' : 'Dano por segundo'),
+      h('p', { class: 'big damage' }, h('strong', { id: 'damage' }, k.text), mark(State.previous && Dom.difference(State.damageOf(e), State.damageOf(State.previous)))),
+      h('p', { class: 'hint' }, `${k.minion ?? k.name} contra ${enemyName()}, nível ${e.enemy.level}`),
+      k.disabled !== undefined ? h('p', { class: 'worse' }, 'O motor não calcula esta skill assim: ' + (k.disabled || 'skill desligada')) : '');
   }
 
-  // E quanto a build aguenta.
+  // And how much the build can take.
   function defense() {
     const e = State.current;
-    const protection = texto => {
-      const [, valor, resto] = texto.match(/^(\S+) \((.+)\)$/) ?? [null, texto];
-      return resto === 'Immune' ? 'imune' : [h('small', {}, resto && resto + ' de sobra'), ' ' + valor];
+    const protection = text => {
+      const [, value, rest] = text.match(/^(\S+) \((.+)\)$/) ?? [null, text];
+      return rest === 'Immune' ? 'imune' : [h('small', {}, rest && rest + ' de sobra'), ' ' + value];
     };
-    const cell = (id, como = t => t) => h('td', {}, marca(State.changed(id)), ' ', como(State.numberOf(e, id)?.texto ?? 'não há'));
-    byId('defesa').replaceChildren(
+    const cell = (id, as = t => t) => h('td', {}, mark(State.changed(id)), ' ', as(State.numberOf(e, id)?.text ?? 'não há'));
+    byId('defense').replaceChildren(
       h('h2', {}, 'Quanto você aguenta (EHP)'),
-      h('p', { class: 'grande' }, h('strong', {}, State.numberOf(e, 'TotalEHP')?.texto ?? 'não há'), marca(State.changed('TotalEHP'))),
-      h('p', { class: 'dica' }, 'Dano que os golpes do inimigo precisam somar, em média, para te matar.'),
-      h('div', { class: 'reservas' }, RESERVES.filter(([id]) => State.numberOf(e, id)).map(([id, nome]) =>
-        h('div', {}, h('small', {}, nome), h('strong', {}, State.numberOf(e, id).texto), marca(State.changed(id))))),
-      h('table', { class: 'tipos' },
+      h('p', { class: 'big' }, h('strong', {}, State.numberOf(e, 'TotalEHP')?.text ?? 'não há'), mark(State.changed('TotalEHP'))),
+      h('p', { class: 'hint' }, 'Dano que os golpes do inimigo precisam somar, em média, para te matar.'),
+      h('div', { class: 'reserves' }, RESERVES.filter(([id]) => State.numberOf(e, id)).map(([id, name]) =>
+        h('div', {}, h('small', {}, name), h('strong', {}, State.numberOf(e, id).text), mark(State.changed(id))))),
+      h('table', { class: 'types' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Tipo de dano'), h('th', {}, 'Proteção'), h('th', {}, 'Maior golpe que aguenta'))),
-        h('tbody', {}, DAMAGE_TYPES.map(([nome, classe, idProtecao, idGolpe]) =>
-          h('tr', {}, h('th', { class: classe }, nome), cell(idProtecao, protection), cell(idGolpe))))));
+        h('tbody', {}, DAMAGE_TYPES.map(([name, cssClass, protectionId, hitId]) =>
+          h('tr', {}, h('th', { class: cssClass }, name), cell(protectionId, protection), cell(hitId))))));
   }
 
   function context() {
-    const { skill: k, inimigo: i } = State.current;
-    const cond = i.condicoes.map(c => {
-      const nome = CONDITIONS[c.var] ?? c.rotulo.replace(/[:?]\s*$/, '');
-      return c.valor === true ? nome : `${nome}: ${c.valor}`;
+    const { skill: k, enemy: en } = State.current;
+    const conditions = en.conditions.map(c => {
+      const name = CONDITIONS[c.var] ?? c.label.replace(/[:?]\s*$/, '');
+      return c.value === true ? name : `${name}: ${c.value}`;
     });
-    if (i.missoes) cond.push(`${i.missoes} recompensas de missão`);
-    byId('contexto').replaceChildren(
+    if (en.quests) conditions.push(`${en.quests} recompensas de missão`);
+    byId('context').replaceChildren(
       h('h2', {}, 'As contas consideram'),
-      h('p', {}, h('strong', {}, k.nome), ` nível ${k.nivel}`, k.suportes.length > 0 && ' com ' + k.suportes.join(', '),
+      h('p', {}, h('strong', {}, k.name), ` nível ${k.level}`, k.supports.length > 0 && ' com ' + k.supports.join(', '),
         k.info && '. ' + translateInfo(k.info), k.info2 && '. ' + k.info2, '.'),
-      h('p', {}, h('strong', {}, enemyName()), ` nível ${i.nivel}. Resistências antes das suas curses e Exposure: fogo ${i.fogo ?? 0}%, gelo ${i.gelo ?? 0}%, raio ${i.raio ?? 0}%, caos ${i.caos ?? 0}%. Armour ${numero(i.armour ?? 0, 0)}, Evasion ${numero(i.evasion ?? 0, 0)}.`),
-      h('p', {}, h('strong', {}, 'Condições ligadas: '), (cond.join(', ') || 'nenhuma') + '.'));
+      h('p', {}, h('strong', {}, enemyName()), ` nível ${en.level}. Resistências antes das suas curses e Exposure: fogo ${en.fire ?? 0}%, gelo ${en.cold ?? 0}%, raio ${en.lightning ?? 0}%, caos ${en.chaos ?? 0}%. Armour ${Dom.formatNumber(en.armour ?? 0, 0)}, Evasion ${Dom.formatNumber(en.evasion ?? 0, 0)}.`),
+      h('p', {}, h('strong', {}, 'Condições ligadas: '), (conditions.join(', ') || 'nenhuma') + '.'));
   }
 
   return { render };
