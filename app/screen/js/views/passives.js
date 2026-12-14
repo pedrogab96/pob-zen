@@ -13,7 +13,7 @@ const Passives = (() => {
 
   // Attribute points on the path: starts with the attribute the build uses most.
   function setDefaultAttribute(a) {
-    byId('attribute').value = a.Strength >= a.Dexterity && a.Strength >= a.Intelligence ? 1 : a.Dexterity >= a.Intelligence ? 2 : 3;
+    byId('attribute').value = a.Strength >= a.Dexterity && a.Strength >= a.Intelligence ? 'Strength' : a.Dexterity >= a.Intelligence ? 'Dexterity' : 'Intelligence';
   }
 
   function renderFound() {
@@ -29,7 +29,7 @@ const Passives = (() => {
         n.converted > 0 && h('p', { class: 'hint' }, `Também passa ${n.converted} ${n.converted === 1 ? 'passiva' : 'passivas'} de conjunto de armas para os pontos normais.`),
         n.needsAttribute && h('p', { class: 'hint' }, 'Há pontos de atributo no caminho. Escolha acima no que eles viram.')),
       n.allocated ? h('span', { class: 'hint' }, 'Já alocada')
-        : h('button', { class: 'strong', onclick: () => Build.change(r => `Passiva ${n.name} alocada por ${pointsLabel(r.added)}`, 'passive_allocate', { id: n.id, attribute: Number(byId('attribute').value) }) },
+        : h('button', { class: 'strong', onclick: () => Build.change(r => `Passiva ${n.name} alocada por ${pointsLabel(r.added)}`, 'passive_allocate', { id: n.id, attribute: byId('attribute').value }) },
           `Alocar (${pointsLabel(n.cost)})`))));
   }
 

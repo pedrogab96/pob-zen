@@ -38,7 +38,7 @@ try {
   // A small passive in weapon set 1 uses that set's point, not a normal one.
   const small = tree.nodes.find(n => !n.allocated && n.cost === 1 && n.type === 'Normal' && !n.ascendancy);
   assert(small);
-  const added = await request('passive_allocate', { id: small.id, attribute: 1, mode: 1 });
+  const added = await request('passive_allocate', { id: small.id, attribute: 'Strength', mode: 1 });
   assert.deepEqual(added.points[0], base.points[0], 'normal points stay the same');
   assert.equal(added.points[1][0], base.points[1][0] + 1);
   assert.deepEqual(added.points[2], base.points[2]);
@@ -52,14 +52,30 @@ try {
   const keystone = tree.nodes.find(n => !n.allocated && n.type === 'Keystone' && n.cost !== undefined);
   assert.match((await request('passive_info', { id: keystone.id, mode: 1 })).refused, /só entram pelos pontos normais/);
   assert.equal((await request('passive_info', { id: keystone.id })).refused, undefined);
-  await assert.rejects(request('passive_allocate', { id: keystone.id, attribute: 1, mode: 2 }), /só entram pelos pontos normais/);
+  await assert.rejects(request('passive_allocate', { id: keystone.id, attribute: 'Strength', mode: 2 }), /só entram pelos pontos normais/);
   const owned = tree.nodes.find(n => n.allocated && n.type === 'Keystone' && !n.weaponSet);
   await assert.rejects(request('passive_remove', { id: owned.id, mode: 1 }), /pontos normais/);
   // The mode is for one command only, and wrong modes are refused.
   for (const mode of [3, 4, -1, 1.5, 'x']) await assert.rejects(request('tree', { mode }), /inválido/);
-  const normal = await request('passive_allocate', { id: small.id, attribute: 1 });
+  const normal = await request('passive_allocate', { id: small.id, attribute: 'Strength' });
   assert.deepEqual(normal.points[1], base.points[1]);
   assert.equal(normal.points[0][0], base.points[0][0] + 1);
+  // Attribute passives: the choice is required and comes from the engine; it can be changed later and reset on removal.
+  const generic = tree.nodes.find(n => !n.allocated && n.name === 'Attribute' && n.cost > 0);
+  const choices = (await request('passive_info', { id: generic.id })).attributes;
+  assert.deepEqual(choices, ['Strength', 'Dexterity', 'Intelligence']);
+  await assert.rejects(request('passive_allocate', { id: generic.id }), /Escolha o atributo/);
+  await assert.rejects(request('passive_allocate', { id: generic.id, attribute: 'Luck' }), /Escolha o atributo/);
+  const asDex = await request('passive_allocate', { id: generic.id, attribute: 'Dexterity' });
+  assert.equal((await request('passive_info', { id: generic.id })).attribute, 'Dexterity');
+  const asStr = await request('passive_attribute', { id: generic.id, attribute: 'Strength' });
+  assert.equal(asStr.attributes.Dexterity, asDex.attributes.Dexterity - 5);
+  assert.equal(asStr.attributes.Strength, asDex.attributes.Strength + 5);
+  await assert.rejects(request('passive_attribute', { id: small.id, attribute: 'Strength' }), /não é de atributo/);
+  await request('passive_remove', { id: generic.id });
+  assert.equal((await request('passive_info', { id: generic.id })).name, 'Attribute');
+  const socket = tree.nodes.find(n => n.type === 'Socket' && n.allocated);
+  assert((await request('passive_info', { id: socket.id })).lines.length > 0, 'the jewel socket card has lines');
   console.log('weapon-sets-tests: ok');
 } finally {
   python.kill();

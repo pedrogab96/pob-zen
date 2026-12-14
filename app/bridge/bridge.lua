@@ -803,7 +803,7 @@ end
 -- The tooltip is written into a plain recorder; PoB's tip lines ("Tip:" and the right-click hints) are left out.
 local function tooltipLines(node)
 	local lines = {}
-	local recorder = setmetatable({}, { __index = function() return function() end end })
+	local recorder = setmetatable({ childTooltips = {} }, { __index = function() return function() end end })
 	function recorder:AddLine(_, text)
 		local t = StripEscapes(text or "")
 		if t ~= "" and not t:match("^Tip:") and not t:match("Right%-Click") then lines[#lines + 1] = t end
@@ -811,6 +811,19 @@ local function tooltipLines(node)
 	function recorder:AddSeparator() end
 	build.treeTab.viewer:AddNodeTooltip(recorder, node, build, 0)
 	return lines
+end
+
+-- Attribute passives (Strength, Dexterity or Intelligence): PoB asks which one before it allocates, for the passive itself or for the
+-- attribute passives on the way to it. These are the names it offers, nil when no attribute passive is involved.
+local function attributeChoices(node)
+	local source = node.isAttribute and node
+	for _, c in ipairs(source and {} or not node.alloc and pathNodes(node) or {}) do
+		if c.isAttribute then source = c break end
+	end
+	if not source then return nil end
+	local r = array()
+	for _, name in ipairs(build.spec:GetUnlockedAttributeListForNodeId(source.id)) do r[#r + 1] = name end
+	return r
 end
 
 -- The details of one passive, for the mouse-over card and the side card.
@@ -827,7 +840,7 @@ function commands.passive_info(p)
 	end
 	return { id = n.id, name = n.dn, type = n.type, ascendancy = n.ascendancyName, allocated = n.alloc == true,
 		cost = n.alloc and 0 or n.path and #pathNodes(n) or nil, lines = tooltipLines(n), path = steps,
-		pathIds = pathIds, dependIds = dependIds, refused = refusal(n) }
+		pathIds = pathIds, dependIds = dependIds, refused = refusal(n), attributes = attributeChoices(n), attribute = n.alloc and n.isAttribute and n.dn or nil }
 end
 
 -- Passive search for the Passives tab: PoB's search, limited to passives the build has or can reach.
@@ -877,9 +890,16 @@ function commands.passive_allocate(p)
 	local newNodes = pathNodes(n)
 	if #newNodes == 0 then error("Não há caminho até esta passiva.", 0) end
 	for _, c in ipairs(newNodes) do
-		if c.isAttribute then spec.attributeIndex = spec:GetAttributeIndexForNodeId(c.id, p.attribute) break end
+		if c.isAttribute then
+			local index = type(p.attribute) == "string" and spec:IsUnlockedAttributeForNodeId(c.id, p.attribute) and spec:GetAttributeIndexForNodeId(c.id, p.attribute) or 0
+			if index == 0 then error("Escolha o atributo desta passiva.", 0) end
+			spec.attributeIndex = index
+			if c == n then spec:SwitchAttributeNode(n.id, index) end
+			break
+		end
 	end
 	spec:AllocNode(n)
+	if not n.alloc then spec.hashOverrides[n.id] = nil end
 	if not n.alloc then error("O motor não conseguiu alocar esta passiva.", 0) end
 	build.itemsTab:PopulateSlots()
 	recalculate()
@@ -898,6 +918,7 @@ function commands.passive_remove(p)
 	if why then error(why, 0) end
 	local before = 0
 	for _ in pairs(spec.allocNodes) do before = before + 1 end
+	if n.isAttribute then spec.hashOverrides[n.id] = nil end -- back to the generic Attribute passive, as PoB does
 	spec:DeallocNode(n)
 	if n.alloc then error("O motor não conseguiu remover esta passiva.", 0) end
 	build.itemsTab:PopulateSlots()
@@ -907,6 +928,21 @@ function commands.passive_remove(p)
 	local r = state()
 	r.removed = before - after
 	return r
+end
+
+-- Changes the attribute of an attribute passive the build already has (PoB: right-click on it).
+function commands.passive_attribute(p)
+	local spec = build.spec
+	local n = spec.nodes[p.id]
+	if not n or not n.alloc or not n.isAttribute then error("Esta passiva não é de atributo ou não está na build.", 0) end
+	local index = type(p.attribute) == "string" and spec:IsUnlockedAttributeForNodeId(n.id, p.attribute) and spec:GetAttributeIndexForNodeId(n.id, p.attribute) or 0
+	if index == 0 then error("Escolha o atributo desta passiva.", 0) end
+	spec:SwitchAttributeNode(n.id, index)
+	spec.attributeIndex = index
+	spec:BuildAllDependsAndPaths()
+	build.itemsTab:PopulateSlots()
+	recalculate()
+	return state()
 end
 
 -- The tree commands follow the weapon set mode the screen has selected (p.mode).

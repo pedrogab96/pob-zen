@@ -29,7 +29,7 @@ check('item no lugar errado', /não cabe/.test(await errorOf(engine.request('ite
 
 steps.item = await engine.request('item_text', { slot: 'Gloves', text: gloves + '\n+50 to maximum Energy Shield\n-20% to Fire Resistance' });
 const found = (await engine.request('passive_search', { text: 'energise' })).list[0];
-steps.passive = await engine.request('passive_allocate', { id: found.id, attribute: 1 });
+steps.passive = await engine.request('passive_allocate', { id: found.id, attribute: 'Strength' });
 check('custo anunciado = pontos usados', found.cost === steps.passive.added && steps.passive.points[0][0] - steps.item.points[0][0] === found.cost, `${found.cost}`);
 const tree = await engine.request('tree');
 const inBuild = new Set(steps.passive.xml.match(/<Spec\s[^>]*? nodes="([^"]*)"/)[1].split(',').map(Number));
