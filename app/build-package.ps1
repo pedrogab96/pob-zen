@@ -2,6 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $engine = Join-Path $PSScriptRoot '..\motores\v0.25.0'
 $dist = Join-Path $PSScriptRoot 'dist\OficinaDeBuilds'
+# "dotnet publish" only adds files: clear the old screen first, or files removed from the source would stay in the package.
+Remove-Item (Join-Path $dist 'screen'), (Join-Path $dist 'bridge') -Recurse -Force -ErrorAction SilentlyContinue
 dotnet publish (Join-Path $PSScriptRoot 'Oficina.csproj') -c Release --self-contained false -o $dist -v quiet
 if ($LASTEXITCODE) { throw 'A compilação falhou.' }
 foreach ($p in @(@('src', 'src'), @('runtime\lua', 'runtime\lua'))) {
