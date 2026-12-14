@@ -5,6 +5,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
 <title>Oficina de Builds</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="equipment.css">
+<link rel="stylesheet" href="gems.css">
 </head>
 <body>
 <header>
@@ -29,6 +31,7 @@
 <main id="workshop" hidden>
   <section id="result" aria-label="Resultado">
     <div id="headline" class="card"></div>
+    <div id="attributes" class="card"></div>
     <div id="defense" class="card"></div>
     <div id="context" class="card"></div>
   </section>
@@ -36,6 +39,7 @@
     <div id="change" role="status" hidden></div>
     <div role="tablist">
       <button role="tab" id="tabItems" aria-controls="items" aria-selected="true">Equipamento</button>
+      <button role="tab" id="tabGems" aria-controls="gems" aria-selected="false">Gemas</button>
       <button role="tab" id="tabPassives" aria-controls="passives" aria-selected="false">Passivas</button>
       <button role="tab" id="tabTree" aria-controls="tree" aria-selected="false">Árvore</button>
       <button role="tab" id="tabNumbers" aria-controls="numbers" aria-selected="false">Todos os números</button>
@@ -44,6 +48,10 @@
     <div id="items" role="tabpanel" aria-labelledby="tabItems">
       <div id="slots"></div>
       <div id="item"></div>
+    </div>
+    <div id="gems" role="tabpanel" aria-labelledby="tabGems" hidden>
+      <section id="gemSkills" aria-label="Habilidades e suportes"></section>
+      <section id="gemDetail" aria-label="Detalhes da gema"></section>
     </div>
     <div id="passives" role="tabpanel" aria-labelledby="tabPassives" hidden>
       <label>O que você quer melhorar? <input id="search" type="search" placeholder="Nome ou efeito, em inglês. Ex.: spell damage" autocomplete="off" spellcheck="false"></label>
@@ -88,6 +96,7 @@
 <script src="js/views/summary.js"></script>
 <script src="js/views/changes.js"></script>
 <script src="js/views/items.js"></script>
+<script src="js/views/gems.js"></script>
 <script src="js/views/passives.js"></script>
 <script src="js/views/warnings.js"></script>
 <script src="js/tree/model.js"></script>

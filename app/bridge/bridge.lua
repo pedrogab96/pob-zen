@@ -161,15 +161,37 @@ local function itemSlots()
 			local options = array()
 			for _, id in ipairs(s.items) do
 				local o = build.itemsTab.items[id]
-				if o then options[#options + 1] = { id = id, name = o.name } end
+				if o then options[#options + 1] = { id = id, name = o.name, baseName = o.baseName, title = o.title, rarity = o.rarity } end
 			end
 			table.sort(options, function(a, b) return a.name < b.name end)
 			-- arm and leg slots only matter to someone who already has the piece
 			if item or options[1] or not s.slotName:match("^Arm ") and not s.slotName:match("^Leg ") then r[#r + 1] = { slot = s.slotName, label = StripEscapes(s.label or s.slotName), jewel = s.nodeId ~= nil or s.slotName:match("Socket") ~= nil, options = options,
-				item = item and { id = item.id, name = item.name, rarity = item.rarity, lines = itemLines(item), text = item:BuildRaw() } or nil } end
+				item = item and { id = item.id, name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), text = item:BuildRaw() } or nil } end
 		end
 	end
 	return r
+end
+
+-- Gem groups come straight from the engine, including disabled and granted skills.
+local function skillGroups()
+	local groups = array()
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		local gems = array()
+		for gemIndex, gem in ipairs(group.gemList) do
+			local effect = gem.grantedEffect or gem.gemData and gem.gemData.grantedEffect
+			gems[#gems + 1] = {
+				index = gemIndex, id = gem.gemId, name = gem.nameSpec ~= "" and gem.nameSpec or effect and effect.name or "Gem",
+				level = gem.level, quality = gem.quality, enabled = gem.enabled ~= false,
+				support = effect and effect.support or false, color = effect and effect.color,
+				readOnly = gemIndex == 1 and (group.source ~= nil or group.sourceItem ~= nil or group.sourceNode ~= nil),
+				error = gem.errMsg and StripEscapes(gem.errMsg), unsupported = effect and effect.unsupported or false,
+				requirements = { level = gem.reqLevel, strength = gem.reqStr, dexterity = gem.reqDex, intelligence = gem.reqInt },
+			}
+		end
+		groups[#groups + 1] = { index = index, label = group.label, source = group.source, slot = group.slot,
+			enabled = group.enabled ~= false, main = index == build.mainSocketGroup, gems = gems }
+	end
+	return groups
 end
 
 -- Lines of a passive node. "outside" marks a line the engine does not count.
@@ -224,7 +246,7 @@ local function state()
 		name = lastName, xml = lastXml, level = build.characterLevel, class = spec.curClassName, ascendancy = spec.curAscendClassName,
 		attributes = { Strength = env.player.output.Str, Dexterity = env.player.output.Dex, Intelligence = env.player.output.Int },
 		points = points, treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
-		skill = mainSkill(), enemy = enemy(), numbers = nums, warnings = warnings, items = items, outside = outsideAccount(items),
+		skill = mainSkill(), skillGroups = skillGroups(), enemy = enemy(), numbers = nums, warnings = warnings, items = items, outside = outsideAccount(items),
 	}
 end
 
@@ -299,6 +321,31 @@ function commands.item_swap(p)
 	end
 	s:SetSelItemId(p.id)
 	tab:PopulateSlots()
+	recalculate()
+	return state()
+end
+
+-- Same gem fields and processing used by the engine's own Skills tab.
+function commands.gem_update(p)
+	local group = build.skillsTab.socketGroupList[p.group]
+	local gem = group and group.gemList[p.gem]
+	if not gem then error("Esta gema não está mais na build. Selecione de novo.", 0) end
+	if p.gem == 1 and (group.source or group.sourceItem or group.sourceNode) then
+		error("Esta habilidade vem de um item ou passiva. Altere a origem dela.", 0)
+	end
+	local function integer(value, label, min, max)
+		if type(value) ~= "number" or value ~= math.floor(value) or value < min or value > max then
+			error(label .. " inválido.", 0)
+		end
+		return value
+	end
+	if p.level ~= nil then gem.level = integer(p.level, "Nível", 1, 40) end
+	if p.quality ~= nil then gem.quality = integer(p.quality, "Qualidade", 0, 100) end
+	if p.enabled ~= nil then
+		if type(p.enabled) ~= "boolean" then error("Ativação inválida.", 0) end
+		gem.enabled = p.enabled
+	end
+	build.skillsTab:ProcessSocketGroup(group)
 	recalculate()
 	return state()
 end

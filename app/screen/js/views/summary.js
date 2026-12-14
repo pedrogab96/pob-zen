@@ -8,6 +8,7 @@ const Summary = (() => {
 
   function render() {
     headline();
+    attributes();
     defense();
     context();
   }
@@ -20,6 +21,18 @@ const Summary = (() => {
       h('p', { class: 'big damage' }, h('strong', { id: 'damage' }, k.text), mark(State.previous && Dom.difference(State.damageOf(e), State.damageOf(State.previous)))),
       h('p', { class: 'hint' }, `${k.minion ?? k.name} contra ${enemyName()}, nível ${e.enemy.level}`),
       k.disabled !== undefined ? h('p', { class: 'worse' }, 'O motor não calcula esta skill assim: ' + (k.disabled || 'skill desligada')) : '');
+  }
+
+  // Character totals come from the engine, and stay visible in every editor tab.
+  function attributes() {
+    const values = State.current.attributes;
+    byId('attributes').replaceChildren(
+      h('h2', {}, 'Atributos'),
+      h('dl', { class: 'character-attributes' }, ['Strength', 'Dexterity', 'Intelligence'].flatMap(name => [
+        h('dt', {}, name),
+        h('dd', { class: 'attribute-' + name.toLowerCase() },
+          values?.[name] == null ? 'não há' : Dom.formatNumber(values[name], 0)),
+      ])));
   }
 
   // And how much the build can take.

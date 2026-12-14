@@ -2,7 +2,7 @@
 // Screen composition: connects the app to the engine, the build actions and the views, and handles the tabs and buttons.
 const App = (() => {
   const byId = Dom.byId;
-  const TABS = ['Items', 'Passives', 'Tree', 'Numbers', 'Warnings'];
+  const TABS = ['Items', 'Gems', 'Passives', 'Tree', 'Numbers', 'Warnings'];
 
   // Draws the whole current build (called after every engine reply).
   function render() {
@@ -13,6 +13,7 @@ const App = (() => {
     Changes.renderNumbers();
     Warnings.render();
     Items.render();
+    Gems.render();
     Passives.renderFound();
     loadTree();
   }

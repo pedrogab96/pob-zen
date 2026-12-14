@@ -1,0 +1,68 @@
+/* Skill rows inspired by the in-game panel, with neutral stone and brass. */
+#gems { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(290px, .85fr); overflow: hidden; }
+#gemSkills, #gemDetail { min-width: 0; overflow-y: auto; padding: 24px; }
+#gemSkills { background: radial-gradient(ellipse at top, #51442c22, transparent 65%); }
+#gemSkills > * { width: 100%; max-width: 850px; margin-left: auto; margin-right: auto; }
+.gem-page-heading > small, .gem-detail-heading > small { color: #a98a57; font-size: 10px; letter-spacing: .2em; }
+.gem-page-heading h2, .gem-detail-heading h2 { font: 28px/1.3 Georgia, serif; color: #e2cca3; margin: 4px 0 8px; }
+.gem-attributes { display: flex; justify-content: center; gap: 28px; border-block: 1px solid #685438; padding: 12px 4px; margin-top: 22px; margin-bottom: 18px; }
+.gem-attributes > span { display: flex; gap: 8px; align-items: baseline; }
+.gem-attributes small { font-size: 11px; }
+.gem-attribute-1 b { color: #de9b85; } .gem-attribute-2 b { color: #a4c890; } .gem-attribute-3 b { color: #98bae9; }
+.gem-groups { display: grid; gap: 14px; padding-bottom: 15px; }
+.gem-group { min-width: 0; border: 3px double #655338; background: linear-gradient(120deg, #2a2922, #141715 75%); box-shadow: inset 0 0 30px #0005, 0 4px 12px #0004; }
+.gem-group-heading { min-height: 38px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px; background: #0b0d0b70; border-bottom: 1px solid #68543866; color: #deca9e; }
+.gem-group-heading > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+.gem-group-index { font: 13px Georgia, serif; color: #9e8960; }
+.gem-main-badge { color: #ebd49b; border: 1px solid #78603c; padding: 1px 7px; font-size: 10px; }
+.gem-group-links { display: flex; align-items: center; gap: 12px; padding: 14px 12px; }
+.gem-active-list, .gem-support-list { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.gem-active-list { flex: 0 1 92px; }
+.gem-active-list:has(> :nth-child(2)) { flex-basis: 190px; }
+.gem-support-list { flex: 1 1 230px; border-left: 1px solid #78603c; padding-left: 14px; }
+.gem-support-list .gem-socket { width: 72px; }
+.gem-socket { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 88px; min-width: 0; padding: 6px 3px; border-color: transparent; background: none; border-radius: 2px; }
+.gem-socket[aria-pressed=true] { border-color: #d6b36e; background: #cfa35b11; box-shadow: inset 0 0 15px #ba8c3e16; }
+.gem-socket-name { font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+.gem-socket small { font-size: 10px; color: #9f998c; }
+.gem-icon { flex: none; display: grid; place-items: center; position: relative; width: 52px; height: 52px; background: radial-gradient(ellipse, #394446, #090d0e 73%); border: 2px solid #756243; box-shadow: 0 0 0 1px #050605, inset 0 0 10px #000; }
+.gem-icon img { position: absolute; width: 90%; height: 90%; object-fit: contain; filter: drop-shadow(0 2px 3px #000); }
+.gem-support-list .gem-icon { width: 42px; height: 42px; border-radius: 50%; margin-top: 5px; margin-bottom: 5px; }
+.gem-color-1 { border-color: #a77561; } .gem-color-2 { border-color: #718f60; } .gem-color-3 { border-color: #647e9e; }
+.gem-fallback { font-size: 24px; color: #b59b6f; }
+.gem-disabled .gem-icon, .gem-group-disabled .gem-icon { filter: grayscale(1); opacity: .5; }
+.gem-warning .gem-socket-name { color: #e9aa83; }
+.gem-source { padding: 0 12px 8px; }
+#gemDetail { border-left: 1px solid #685438; background: #101210; }
+#gemDetail > * { width: 100%; max-width: 510px; margin-left: auto; margin-right: auto; }
+.gem-detail-heading { text-align: center; padding: 4px 0 18px; border-bottom: 3px double #685438; }
+#gemDetail .gem-icon-large { width: 120px; height: 130px; margin: 24px auto; border: 0; box-shadow: none; background: radial-gradient(ellipse, #4c452933, transparent 70%); }
+.gem-reference { line-height: 1.7; font-size: 13px; }
+.gem-tags { color: #d3bb8d; font-size: 11px; margin-bottom: 12px; }
+.gem-requirements { color: #b2bcce; font-size: 12px; margin-top: 16px; }
+.gem-edit { border-block: 1px solid #685438; margin-top: 22px; padding: 18px 0; display: grid; gap: 16px; }
+.gem-edit-values { display: flex; gap: 12px; }
+.gem-edit-values label { display: grid; gap: 6px; flex: 1; min-width: 0; color: #b5aa96; font-size: 12px; }
+.gem-edit-values input { width: 100%; }
+.gem-enabled { display: flex; gap: 9px; align-items: center; font-size: 13px; }
+.gem-edit button { justify-self: start; }
+.gem-alert { font-size: 12px; padding: 10px 0; color: #efb28a; }
+.gem-detail-note { margin-top: 20px; }
+.gem-back { display: none; }
+[role=tablist] { flex-wrap: wrap; }
+@media (max-width: 1250px) {
+  #gems { grid-template-columns: minmax(0, 1fr) minmax(260px, .85fr); }
+  #gemSkills, #gemDetail { padding: 18px 14px; }
+  .gem-group-links { flex-wrap: wrap; }
+  .gem-active-list, .gem-active-list:has(> :nth-child(2)) { flex-basis: 100%; }
+  .gem-support-list { padding-left: 0; border-left: 0; border-top: 1px solid #68543866; padding-top: 8px; }
+  .gem-attributes { gap: 14px; flex-wrap: wrap; }
+}
+@media (max-width: 950px) {
+  #gems { display: block; overflow-y: auto; }
+  #gemSkills, #gemDetail { overflow: visible; }
+  #gemDetail { border-left: 0; border-top: 1px solid #685438; }
+  .gem-back { display: block; margin-bottom: 18px; }
+  .gem-group-links { padding: 10px 6px; gap: 8px; }
+  .gem-socket { width: 78px; }
+}

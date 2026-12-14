@@ -10,6 +10,8 @@
 /app/dist/
 /app/bin/
 /app/obj/
+/app/runs/
+/browser-screenshots/
 *.pdb
 node_modules/
 # Clone separado do motor (PoB): fica fora deste repositório

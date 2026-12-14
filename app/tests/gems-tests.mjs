@@ -1,0 +1,75 @@
+// Tests source files directly. Does not compile, launch the app, or touch original builds.
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const shared = fileURLToPath(new URL('../../../../Shared/poe2-app/', import.meta.url));
+const buildFile = shared + 'builds-teste/Zencritic.xml';
+const python = spawn('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/bridge/bridge.lua'], { windowsHide: true });
+const pending = new Map();
+let serial = 0;
+createInterface({ input: python.stdout }).on('line', line => {
+  if (!line.startsWith('@@')) return;
+  const reply = JSON.parse(line.slice(2)), entry = pending.get(reply.n);
+  if (entry) { pending.delete(reply.n); clearTimeout(entry.timer); reply.error ? entry.reject(new Error(reply.error)) : entry.resolve(reply.ok); }
+});
+python.stderr.on('data', data => process.stderr.write(data));
+function request(command, values = {}) {
+  return new Promise((resolve, reject) => {
+    const n = ++serial;
+    const timer = setTimeout(() => { pending.delete(n); reject(new Error('Tempo esgotado')); }, 60000);
+    pending.set(n, { resolve, reject, timer });
+    python.stdin.write(JSON.stringify({ n, command, ...values }) + '\n');
+  });
+}
+try {
+  const steps = { base: await request('open', { xml: readFileSync(buildFile, 'utf8'), name: 'gemas' }) };
+  const group = steps.base.skillGroups.find(g => g.main);
+  const comet = group.gems.find(g => g.name === 'Comet');
+  const support = group.gems.find(g => g.name === 'Supercritical');
+  assert.equal(steps.base.skillGroups.length, 10);
+  assert.equal(steps.base.skillGroups.reduce((n, g) => n + g.gems.length, 0), 48);
+  steps.level = await request('gem_update', { group: group.index, gem: comet.index, level: 20 });
+  assert.equal(steps.level.skillGroups[group.index - 1].gems[comet.index - 1].level, 20);
+  assert.notEqual(steps.level.skill.raw, steps.base.skill.raw);
+  steps.quality = await request('gem_update', { group: group.index, gem: comet.index, quality: 0 });
+  steps.disabled = await request('gem_update', { group: group.index, gem: support.index, enabled: false });
+  assert.equal(steps.disabled.skillGroups[group.index - 1].gems[support.index - 1].enabled, false);
+  assert(!steps.disabled.skill.supports.includes('Supercritical'));
+  for (const invalid of [{ level: 0 }, { level: 1.5 }, { quality: -1 }, { enabled: 'false' }, { level: 19, quality: 101 }]) {
+    await assert.rejects(request('gem_update', { group: group.index, gem: comet.index, ...invalid }), /inválid/);
+  }
+  const granted = steps.base.skillGroups.flatMap(g => g.gems.filter(gem => gem.readOnly).map(gem => ({ group: g.index, gem: gem.index })))[0];
+  assert(granted);
+  await assert.rejects(request('gem_update', { ...granted, level: 1 }), /origem/);
+  await assert.rejects(request('gem_update', { group: 999, gem: 1, level: 1 }), /Selecione/);
+  const afterErrors = await request('gem_update', { group: group.index, gem: comet.index, quality: 0 });
+  assert.equal(afterErrors.xml, steps.disabled.xml, 'invalid changes must roll back');
+  const reopened = await request('open', { xml: steps.disabled.xml, name: 'gemas' });
+  assert.equal(reopened.xml, steps.disabled.xml);
+  assert.equal(reopened.skill.raw, steps.disabled.skill.raw);
+  assert.deepEqual(reopened.skillGroups, steps.disabled.skillGroups);
+  const undone = await request('open', { xml: steps.base.xml, name: 'gemas' });
+  assert.equal(undone.skill.raw, steps.base.skill.raw);
+  const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/tests/gems-engine-alone.lua', buildFile], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  const oracle = {};
+  for (const line of oracleText.split(/\r?\n/)) {
+    const [tag, step, key, value] = line.split('\t');
+    if (tag === 'RESULT') (oracle[step] ??= {})[key] = Number(value);
+  }
+  for (const [step, result] of Object.entries(steps)) {
+    let count = 0;
+    for (const stat of result.numbers) {
+      if (stat.n === undefined) continue;
+      const value = oracle[step][stat.id];
+      const near = x => stat.decimals ? Math.abs(x - stat.n) <= .5001 * 10 ** -stat.decimals : [Math.trunc(x + 1e-9 * Math.sign(x)), Math.round(x)].includes(stat.n);
+      assert(value !== undefined && [value, value * 100, value * 100 - 100].some(near), `${step}: ${stat.id}`);
+      count++;
+    }
+    assert(Math.abs(result.skill.raw - oracle[step].CombinedDPS) < 1e-6);
+    console.log(`PASSOU ${step}: ${count} números iguais ao motor sozinho; dano ${result.skill.text}`);
+  }
+  console.log('PASSOU grupos, nível, qualidade, ativação, erros sem perda, origem protegida, reabertura e desfazer.');
+} finally { python.kill(); }

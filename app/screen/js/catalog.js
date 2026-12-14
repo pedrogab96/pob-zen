@@ -41,9 +41,33 @@ const Catalog = (() => {
     return Object.hasOwn(icons, key) ? 'catalog/' + icons[key].split('/').map(encodeURIComponent).join('/') : null;
   }
 
+  async function equipmentImage(item) {
+    if (!item) return null;
+    const items = await read('items');
+    const parts = item.name?.split(/, (?=[^,]*$)/) ?? [];
+    const unique = ['UNIQUE', 'RELIC'].includes(item.rarity);
+    const names = unique ? [item.title, parts[0], item.name, item.baseName, parts[1]]
+      : [item.baseName, parts[1], item.name];
+    for (const name of names) {
+      if (!name || !Object.hasOwn(items, name)) continue;
+      const path = await icon(items[name].icon);
+      if (path) return { path, source: name, baseImage: unique && items[name].rarity !== 'unique' };
+    }
+    return null;
+  }
+
+  // Engine metadata ids and toolkit ids share the final path component.
+  async function buildGem(reference) {
+    const gems = await read('gems');
+    const key = reference.id?.split('/').pop();
+    const entry = (key && gems[key]) || Object.values(gems).find(g => g.name === reference.name);
+    if (!entry) return null;
+    return { ...entry, image: await icon(entry.icon), art: await icon(entry.itemArt) };
+  }
+
   return {
     manifest: () => read('manifest'), search,
     item: async name => { const items = await read('items'); return Object.hasOwn(items, name) ? items[name] : null; },
-    gem, icon,
+    gem, icon, equipmentImage, buildGem,
   };
 })();
