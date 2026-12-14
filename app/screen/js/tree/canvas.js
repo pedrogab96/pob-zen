@@ -29,7 +29,7 @@ const TreeCanvas = (() => {
   // Como a vista atual se compara com a do desenho: escala f e deslocamento (tx, ty), em pixels da tela.
   // Com a mesma vista, f é 1 e o deslocamento é zero.
   function mapa() {
-    const p = TreeViewport.pedido(), { width: W, height: H } = TreeViewport.size();
+    const p = TreeViewport.view(), { width: W, height: H } = TreeViewport.size();
     const f = 1.2 ** (p.nivel - base.nivel);
     return { f, tx: p.x + W / 2 - f * base.vista.x, ty: p.y + H / 2 - f * base.vista.y };
   }

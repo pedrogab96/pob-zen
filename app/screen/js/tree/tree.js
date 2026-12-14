@@ -6,7 +6,8 @@ const Tree = (() => {
   const canvas = TreeCanvas.canvas;
   const summary = Dom.byId('arvoreResumo');
   let drag = null, wheelAcc = 0;
-  let voando = false, pendente = false;
+  let voando = false, pendente = false, parada = 0;
+  const PARADA_MS = 180;  // o motor só é pedido depois que a vista fica parada este tempo
 
   // Pede ao motor o desenho da vista atual. Só um pedido por vez: se a vista mudar enquanto espera,
   // pede de novo com a vista mais nova (o último pedido é o que vale).
@@ -25,10 +26,11 @@ const Tree = (() => {
     });
   }
 
-  // Muda a vista: o canvas se ajusta na hora e o motor é pedido de novo.
+  // Muda a vista (zoom ou arraste): o canvas se ajusta na hora, sem o motor. O motor é pedido quando a vista para.
   function mudou() {
     TreeCanvas.requestDraw();
-    pedirDesenho();
+    clearTimeout(parada);
+    parada = setTimeout(pedirDesenho, PARADA_MS);
   }
 
   function zoomBy(delta, px, py) {
