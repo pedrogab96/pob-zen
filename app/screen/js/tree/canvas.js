@@ -91,7 +91,9 @@ const TreeCanvas = (() => {
   function imagem(o) {
     const chave = arquivos[o.a - 1];
     const img0 = TreeArt.image(chave);
-    if (!img0.naturalWidth) return;
+    // complete: naturalWidth já tem valor antes de a imagem estar pronta; desenhar nesse ponto não pinta nada,
+    // e a textura tingida ficava guardada como cinza opaco.
+    if (!img0.complete || !img0.naturalWidth) return;
     const img = branca(o.c) ? img0 : tingida(chave, img0, o.c);
     const W = img0.naturalWidth, H = img0.naturalHeight;
     let sx = 0, sy = 0, sw = W, sh = H;
@@ -106,7 +108,7 @@ const TreeCanvas = (() => {
     const p = [[o.p[0], o.p[1]], [o.p[2], o.p[3]], [o.p[4], o.p[5]], [o.p[6], o.p[7]]];
     const chave = o.a !== undefined ? arquivos[o.a - 1] : null;
     const img0 = chave ? TreeArt.image(chave) : null;
-    if (!img0 || !img0.naturalWidth) {
+    if (!img0 || !img0.complete || !img0.naturalWidth) {
       if (chave) return; // textura ainda não chegou: o desenho de novo vem quando ela carregar
       ctx.globalAlpha = 1;
       ctx.fillStyle = cor(o.c);

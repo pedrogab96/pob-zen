@@ -22,7 +22,8 @@ const TreeArt = (() => {
   }
 
   // Manda as medidas de todas as imagens ao motor. Tem de chegar antes de a build ser aberta: o PoB lê o tamanho ao carregar a árvore.
-  function sendSizes() { return Engine.request('arvore_imagens', { tamanhos: ARVORE_IMAGENS }); }
+  // silencioso: é preparo em segundo plano. Sem isso, a abertura da build que chega logo depois era descartada (motor "ocupado").
+  function sendSizes() { return Engine.request('arvore_imagens', { tamanhos: ARVORE_IMAGENS }, { silencioso: true }); }
 
   return { init, image, sendSizes };
 })();
