@@ -427,7 +427,14 @@ local function recordTreeDraw(viewer, viewPort)
 	end
 	SetDrawLayer = function(l, s) layer = l or layer; sub = s or sub end
 	SetDrawColor = function(r, g, b, a)
-		if type(r) == "number" then color = { r, g or 1, b or 1, a or 1 } end -- colour codes ("^x...") are not used for the tree
+		-- The tree passes colour codes such as "^xFFFFFF" (white, connectors and orbits). Without this, the call was ignored
+		-- and the previous colour (for example the 0.5 grey of an ascendancy background) stuck to the orbits.
+		if type(r) == "string" then
+			local hex = r:match("^%^x(%x%x%x%x%x%x)$")
+			if not hex then return end -- other codes are not used for the tree
+			r, g, b, a = tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, nil
+		end
+		if type(r) == "number" then color = { r, g or 1, b or 1, a or 1 } end
 	end
 	DrawString = function() end -- the text labels of the tree are not shown in the screen
 	GetCursorPos = function() return -1, -1 end -- no mouse over the tree while recording
