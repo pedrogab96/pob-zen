@@ -11,11 +11,11 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Version>0.1.0</Version>
-    <!-- O pacote do WebView2 traz uma parte de WPF que não usamos -->
+    <!-- The WebView2 package includes a WPF part this app does not use -->
     <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
-    <Content Include="tela\**;ponte\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="tela\**;bridge\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

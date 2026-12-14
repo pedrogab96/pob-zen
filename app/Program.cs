@@ -1,0 +1,27 @@
+using Oficina.Build;
+using Oficina.Engine;
+using Oficina.Ui;
+
+namespace Oficina;
+
+/// <summary>Name shown in the title bar and in dialogs.</summary>
+static class AppInfo
+{
+    public const string Title = "Oficina de Builds";
+}
+
+static class Program
+{
+    /// <summary>
+    /// Entry point. With the engine argument, this process runs the engine; otherwise it opens the window.
+    /// This is the only place that chooses the concrete classes (composition root).
+    /// </summary>
+    [STAThread]
+    static int Main(string[] args)
+    {
+        if (args is [EngineProcess.EngineArgument]) return EngineHost.Run();
+        ApplicationConfiguration.Initialize();
+        Application.Run(new MainWindow(new EngineProcess(), new BuildFiles(), args.FirstOrDefault()));
+        return 0;
+    }
+}
