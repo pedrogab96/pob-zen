@@ -136,8 +136,27 @@ const TreeArt = (() => {
     return dimmedCache.get(img);
   }
 
+  // The frame sheet multiplied by a colour, as PoB tints the frames of weapon set passives.
+  const tintedCache = new Map();
+  function tinted(img, color) {
+    if (!tintedCache.has(color)) {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      g.globalCompositeOperation = 'multiply';
+      g.fillStyle = color;
+      g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(img, 0, 0);
+      tintedCache.set(color, c);
+    }
+    return tintedCache.get(color);
+  }
+
   return {
-    init, icon, iconColor, frame, art: artOf, dimmed,
+    init, tinted, icon, iconColor, frame, art: artOf, dimmed,
     sheets: () => art,
     ready: () => !!art.skills,
   };

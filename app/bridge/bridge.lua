@@ -271,7 +271,7 @@ local function state()
 		name = lastName, xml = lastXml, level = build.characterLevel, class = spec.curClassName, ascendancy = spec.curAscendClassName,
 		attributes = { Strength = env.player.output.Str, Dexterity = env.player.output.Dex, Intelligence = env.player.output.Int },
 		gemRequirements = gemRequirements(),
-		points = points, treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
+		points = points, weaponSets = build.itemsTab:GetWeaponSetCount(), treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
 		skill = mainSkill(), skillGroups = skillGroups(), enemy = enemy(), numbers = nums, warnings = warnings, items = items, outside = outsideAccount(items),
 	}
 end
@@ -296,6 +296,33 @@ local function pathNodes(node)
 	local r = array()
 	for _, p in ipairs(node.path and build.spec:GetEffectiveAllocationPath(node) or {}) do if not p.alloc then r[#r + 1] = p end end
 	return r
+end
+
+-- The weapon set mode of the tree: 0 = normal points, 1 to 3 = that weapon set. PoB keeps it in spec.allocMode (Alt + wheel on its tree)
+-- and every path, cost and allocation follows it. The screen sends it (p.mode) with each tree command: it is set for that command only.
+local function inMode(mode, fn)
+	local spec = build.spec
+	mode = mode or 0
+	if type(mode) ~= "number" or mode % 1 ~= 0 or mode < 0 or mode > build.itemsTab:GetWeaponSetCount() then error("Conjunto de armas inválido.", 0) end
+	local before = spec.allocMode
+	spec.allocMode = mode
+	local ok, result = pcall(fn)
+	spec.allocMode = before
+	if not ok then error(result, 0) end
+	return result
+end
+
+-- Why PoB's tree refuses this passive in the selected mode (nil when it accepts). Keystones and jewel sockets are shared by every
+-- weapon set: only the normal points take them, and not when they hang on a weapon set passive. Same rules as PassiveTreeView.
+local function refusal(node)
+	local spec = build.spec
+	if not (node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket) then return nil end
+	if node.alloc then
+		if node.allocMode == 0 and spec.allocMode > 0 then return "Esta passiva é da árvore principal: remova pelos pontos normais." end
+	elseif node.path then
+		if spec.allocMode > 0 then return "Chaves e espaços de joia só entram pelos pontos normais." end
+		if build.treeTab.viewer:IsConnectedToWeaponSetNodes(node) then return "Esta passiva fica ligada a passivas de conjunto de armas. Remova essas antes." end
+	end
 end
 
 local function itemSlot(name)
@@ -800,7 +827,7 @@ function commands.passive_info(p)
 	end
 	return { id = n.id, name = n.dn, type = n.type, ascendancy = n.ascendancyName, allocated = n.alloc == true,
 		cost = n.alloc and 0 or n.path and #pathNodes(n) or nil, lines = tooltipLines(n), path = steps,
-		pathIds = pathIds, dependIds = dependIds }
+		pathIds = pathIds, dependIds = dependIds, refused = refusal(n) }
 end
 
 -- Passive search for the Passives tab: PoB's search, limited to passives the build has or can reach.
@@ -845,6 +872,8 @@ function commands.passive_allocate(p)
 	local spec = build.spec
 	local n = spec.nodes[p.id]
 	if not n or n.alloc then error("Esta passiva já está alocada ou não existe nesta árvore.", 0) end
+	local why = refusal(n)
+	if why then error(why, 0) end
 	local newNodes = pathNodes(n)
 	if #newNodes == 0 then error("Não há caminho até esta passiva.", 0) end
 	for _, c in ipairs(newNodes) do
@@ -865,6 +894,8 @@ function commands.passive_remove(p)
 	local n = spec.nodes[p.id]
 	if not n or not n.alloc then error("Esta passiva não está alocada nesta árvore.", 0) end
 	if n.type == "ClassStart" or n.type == "AscendClassStart" then error("A passiva inicial da classe não pode ser removida.", 0) end
+	local why = refusal(n)
+	if why then error(why, 0) end
 	local before = 0
 	for _ in pairs(spec.allocNodes) do before = before + 1 end
 	spec:DeallocNode(n)
@@ -876,6 +907,12 @@ function commands.passive_remove(p)
 	local r = state()
 	r.removed = before - after
 	return r
+end
+
+-- The tree commands follow the weapon set mode the screen has selected (p.mode).
+for _, name in ipairs({ "tree", "passive_info", "passive_allocate", "passive_remove" }) do
+	local command = commands[name]
+	commands[name] = function(p) return inMode(p.mode, function() return command(p) end) end
 end
 
 ---------------------------------------------------------------------------

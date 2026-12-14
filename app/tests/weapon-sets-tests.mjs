@@ -1,0 +1,66 @@
+// Weapon set points on the tree, with the PoB rules. Tests source files directly. Does not compile, launch the app, or touch original builds.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const shared = fileURLToPath(new URL('../../../../Shared/poe2-app/', import.meta.url));
+const buildFile = shared + 'builds-teste/Zencritic.xml';
+const python = spawn('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/bridge/bridge.lua'], { windowsHide: true });
+const pending = new Map();
+let serial = 0;
+createInterface({ input: python.stdout }).on('line', line => {
+  if (!line.startsWith('@@')) return;
+  const reply = JSON.parse(line.slice(2)), entry = pending.get(reply.n);
+  if (entry) { pending.delete(reply.n); clearTimeout(entry.timer); reply.error ? entry.reject(new Error(reply.error)) : entry.resolve(reply.ok); }
+});
+python.stderr.on('data', data => process.stderr.write(data));
+function request(command, values = {}) {
+  return new Promise((resolve, reject) => {
+    const n = ++serial;
+    const timer = setTimeout(() => { pending.delete(n); reject(new Error('Tempo esgotado')); }, 60000);
+    pending.set(n, { resolve, reject, timer });
+    python.stdin.write(JSON.stringify({ n, command, ...values }) + '\n');
+  });
+}
+const setNodes = (xml, n) => (xml.match(new RegExp(`<WeaponSet${n}[^>]* nodes="([^"]*)"`)) || [, ''])[1].split(',').filter(Boolean);
+try {
+  const base = await request('open', { xml: readFileSync(buildFile, 'utf8'), name: 'armas' });
+  assert.equal(base.weaponSets, 2);
+  assert.equal(base.points.length, 4);
+  assert.equal(base.points[1][0], setNodes(base.xml, 1).length);
+  assert.equal(base.points[2][0], setNodes(base.xml, 2).length);
+  // The tree follows the mode: each allocated weapon set node says which set it is in.
+  const tree = await request('tree', { mode: 1 });
+  assert.equal(tree.nodes.filter(n => n.weaponSet === 1).length, base.points[1][0]);
+  assert.equal(tree.nodes.filter(n => n.weaponSet === 2).length, base.points[2][0]);
+  // A small passive in weapon set 1 uses that set's point, not a normal one.
+  const small = tree.nodes.find(n => !n.allocated && n.cost === 1 && n.type === 'Normal' && !n.ascendancy);
+  assert(small);
+  const added = await request('passive_allocate', { id: small.id, attribute: 1, mode: 1 });
+  assert.deepEqual(added.points[0], base.points[0], 'normal points stay the same');
+  assert.equal(added.points[1][0], base.points[1][0] + 1);
+  assert.deepEqual(added.points[2], base.points[2]);
+  assert(setNodes(added.xml, 1).includes(String(small.id)));
+  const reopened = await request('open', { xml: added.xml, name: 'armas' });
+  assert.deepEqual(reopened.points, added.points);
+  assert.equal(reopened.skill.raw, added.skill.raw);
+  const removed = await request('passive_remove', { id: small.id, mode: 1 });
+  assert.deepEqual(removed.points, base.points);
+  // Keystones and jewel sockets are only for the normal points (PoB's own rule).
+  const keystone = tree.nodes.find(n => !n.allocated && n.type === 'Keystone' && n.cost !== undefined);
+  assert.match((await request('passive_info', { id: keystone.id, mode: 1 })).refused, /só entram pelos pontos normais/);
+  assert.equal((await request('passive_info', { id: keystone.id })).refused, undefined);
+  await assert.rejects(request('passive_allocate', { id: keystone.id, attribute: 1, mode: 2 }), /só entram pelos pontos normais/);
+  const owned = tree.nodes.find(n => n.allocated && n.type === 'Keystone' && !n.weaponSet);
+  await assert.rejects(request('passive_remove', { id: owned.id, mode: 1 }), /pontos normais/);
+  // The mode is for one command only, and wrong modes are refused.
+  for (const mode of [3, 4, -1, 1.5, 'x']) await assert.rejects(request('tree', { mode }), /inválido/);
+  const normal = await request('passive_allocate', { id: small.id, attribute: 1 });
+  assert.deepEqual(normal.points[1], base.points[1]);
+  assert.equal(normal.points[0][0], base.points[0][0] + 1);
+  console.log('weapon-sets-tests: ok');
+} finally {
+  python.kill();
+}

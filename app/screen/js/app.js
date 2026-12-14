@@ -8,6 +8,7 @@ const App = (() => {
   function render() {
     Shell.renderHeader();
     Passives.renderPoints();
+    TreeModes.render();
     Summary.render();
     Changes.renderChange();
     Changes.renderNumbers();
@@ -19,12 +20,14 @@ const App = (() => {
   }
 
   // The tree comes from the engine only when its tab is open, and again when the build changes.
+  const key = () => State.current.xml + '|' + TreeModel.state.mode;
   function loadTree() {
-    if (!State.current || byId('tree').hidden || State.treeXml === State.current.xml) return;
-    const xml = State.treeXml = State.current.xml;
+    if (!State.current || byId('tree').hidden || State.treeXml === key()) return;
+    const xml = State.current.xml;
+    State.treeXml = key();
     Tree.loading();
-    Engine.request('tree').then(r => {
-      if (State.current.xml === xml) Tree.show(r); // if the build changed, the new render() asks for its own tree
+    Engine.request('tree', { mode: TreeModel.state.mode }).then(r => {
+      if (State.current.xml === xml && key() === State.treeXml) Tree.show(r); // if the build changed, the new render() asks for its own tree
     }, e => {
       State.treeXml = '';
       Tree.error(e.message || 'Não consegui desenhar a árvore. Tente de novo.');
@@ -64,5 +67,5 @@ const App = (() => {
   }
 
   start();
-  return { showTab };
+  return { showTab, reloadTree: loadTree };
 })();

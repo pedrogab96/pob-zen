@@ -6,8 +6,9 @@ const Passives = (() => {
   const pointsLabel = n => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 
   function renderPoints() {
-    const [used, weapon1, weapon2, asc] = State.current.points.map(x => x.join(' de '));
-    byId('points').textContent = `Pontos usados: ${used}. Conjunto de armas 1: ${weapon1}. Conjunto de armas 2: ${weapon2}. Ascendência: ${asc}.`;
+    const [used, ...sets] = State.current.points.map(x => x.join(' de '));
+    const asc = sets.pop();
+    byId('points').textContent = `Pontos usados: ${used}. ${sets.map((s, i) => `Conjunto de armas ${i + 1}: ${s}. `).join('')}Ascendência: ${asc}.`;
   }
 
   // Attribute points on the path: starts with the attribute the build uses most.

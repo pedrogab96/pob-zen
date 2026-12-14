@@ -143,6 +143,14 @@ tr.changed { background: var(--raised); }
 .tree-top { display: flex; align-items: center; gap: 12px; }
 .tree-top .hint { flex: 1; min-width: 0; }
 .buttons { display: flex; gap: 8px; }
+.tree-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.tree-modes .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 14px; }
+.tree-modes button.chip[aria-pressed='true'] { border-color: #ece9e2; background: #232a36; }
+.tree-modes .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.tree-modes .set1 { background: #dd0022; }
+.tree-modes .set2 { background: #33ff77; }
+.tree-modes .set3 { background: #40a0ff; }
+.tree-modes .hint { flex: 1 1 100%; margin: 0; }
 .tree-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .tree-search label { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .tree-search input { flex: 1; min-width: 0; }

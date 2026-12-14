@@ -25,6 +25,7 @@ const TreeModel = (() => {
   // State of the tree that the other parts read. Only load() and TreeDetails change the selected node.
   const state = {
     loaded: false,
+    mode: 0,            // weapon set the points go to: 0 = normal points, 1 to 3 = that set (PoB's allocMode)
     nodes: [], byId: new Map(), links: [],
     bounds: null, version: '', totalNodes: 0, allocated: 0,
     backgrounds: [],    // the art around the ring, from the engine: class portraits and ascendancies, with position and size

@@ -350,16 +350,20 @@ const TreeCanvas = (() => {
       const rect = sheet && TreeArt.frame(frameNameOf(n));
       if (!rect) continue;
       const h = s * rect.h / rect.w;
-      ctx.drawImage(sheet, rect.x, rect.y, rect.w, rect.h, px - s / 2, py - h / 2, s, h);
+      const source = n.weaponSet ? TreeArt.tinted(sheet, STYLE.color.weaponSet[n.weaponSet]) : sheet;
+      ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, px - s / 2, py - h / 2, s, h);
     }
   }
 
   // Hover preview, as PoB colours it: green for the path to an unallocated node, red for the nodes an allocated one holds up.
   // A link is coloured when both ends are in the set (the hovered node counts as part of it) and one end is in it.
+  // With a weapon set chosen, the path takes that set's colour, as in PoB.
+  const pathColor = () => state.mode ? hexToRgba(STYLE.color.weaponSet[state.mode], 0.95) : 'rgba(90, 255, 120, 0.95)';
+  const hexToRgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
   function drawPreviewLinks({ k, x, y }) {
     const p = state.preview;
     if (!p) return;
-    for (const [set, color] of [[p.green, 'rgba(90, 255, 120, 0.95)'], [p.red, 'rgba(255, 70, 60, 0.95)']]) {
+    for (const [set, color] of [[p.green, pathColor()], [p.red, 'rgba(255, 70, 60, 0.95)']]) {
       const inSet = id => id === p.id || set.has(id);
       ctx.strokeStyle = color;
       ctx.lineWidth = Math.max(2, 3 * k);
@@ -377,7 +381,7 @@ const TreeCanvas = (() => {
   function drawPreviewNodes({ k, x, y }) {
     const p = state.preview;
     if (!p) return;
-    for (const [set, color] of [[p.green, 'rgba(90, 255, 120, 0.95)'], [p.red, 'rgba(255, 70, 60, 0.95)']]) {
+    for (const [set, color] of [[p.green, pathColor()], [p.red, 'rgba(255, 70, 60, 0.95)']]) {
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.beginPath();

@@ -49,6 +49,8 @@ const Tree = (() => {
       Dom.h('strong', {}, n.name || T.noName),
       Dom.h('small', {}, ' ' + (T.nodeTypes[n.type] ?? n.type)),
       Dom.h('p', { class: 'hint' }, status),
+      n.weaponSet && Dom.h('p', { class: 'hint' }, T.inSet(n.weaponSet)),
+      info?.refused && Dom.h('p', { class: 'hint worse' }, info.refused),
       info && Dom.h('ul', { class: 'lines' }, info.lines.map(line => Dom.h('li', {}, line))),
       ...path,
     ];
@@ -82,7 +84,7 @@ const Tree = (() => {
 
   async function fetchInfo(n) {
     try {
-      const info = await Engine.request('passive_info', { id: n.id }, { quiet: true });
+      const info = await Engine.request('passive_info', { id: n.id, mode: state.mode }, { quiet: true });
       infoCache.set(n.id, info);
       if (state.hovered === n) { showCard(n); setPreview(n, info); }
     } catch {
@@ -233,6 +235,8 @@ const Tree = (() => {
 
   TreeArt.init(TreeCanvas.requestDraw);
   TreeDetails.show(null);
+
+  TreeModes.onChange = () => { infoCache.clear(); state.preview = null; App.reloadTree(); };
 
   return { show, loading, error, appear };
 })();
