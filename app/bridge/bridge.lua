@@ -303,42 +303,104 @@ function commands.item_swap(p)
 	return state()
 end
 
+-- The ring PoB draws around a socket that holds a jewel with a radius: outer and inner radius, in tree units (PoB's own sizes).
+-- PoB draws it only on an allocated socket (PassiveTreeView.lua: "if node.alloc ... if pHasRadius").
+-- PoB also draws a ring around each allocated keystone when a passive lets the build allocate in the radius of keystones (Oracle's Entwined Realities).
+local function jewelRingOf(id, n)
+	if n.type == "Keystone" and n.alloc then
+		for _, effect in ipairs(build.spec.intuitiveLeapLikeNodes) do
+			if effect.from == "Keystone" then
+				return { outer = build.data.jewelRadius[effect.radiusIndex].outer * build.data.gameConstants["PassiveTreeJewelDistanceMultiplier"], inner = 0 }
+			end
+		end
+	end
+	if n.type ~= "Socket" or n.name == "Charm Socket" or n.alloc ~= true then return nil end
+	local _, jewel = build.itemsTab:GetSocketAndJewelForNodeID(id)
+	if not jewel or not jewel.jewelRadiusIndex then return nil end
+	local r = build.data.jewelRadius[build.spec:GetJewelRadiusIndex(jewel)]
+	if not r then return nil end
+	local m = build.data.gameConstants["PassiveTreeJewelDistanceMultiplier"]
+	return { outer = r.outer * m, inner = r.inner * m * 1.06 }
+end
+
+-- The arc PoB draws between two nodes of a link with an orbit (BuildConnector, orbit ~= 0): centre, radius and the two angles, in the engine's scale.
+-- Returns nil when PoB draws a straight line instead (orbit 0, or the nodes are 2 radii or more apart: PassiveTree.lua BuildConnector falls through to "Generate a straight line").
+local function orbitArc(tree, n1, n2, orbit)
+	if not orbit or orbit == 0 or not tree.orbitRadii[math.abs(orbit) + 1] then return nil end
+	local r = tree.orbitRadii[math.abs(orbit) + 1] * tree.scaleImage
+	local dx, dy = n2.x - n1.x, n2.y - n1.y
+	local dist = math.sqrt(dx * dx + dy * dy)
+	if dist == 0 or dist >= r * 2 then return nil end
+	local perp = math.sqrt(r * r - (dist * dist) / 4) * (orbit > 0 and 1 or -1)
+	local cx = n1.x + dx / 2 + perp * (dy / dist)
+	local cy = n1.y + dy / 2 - perp * (dx / dist)
+	return { cx = cx, cy = cy, r = r, a1 = math.atan2(n1.y - cy, n1.x - cx), a2 = math.atan2(n2.y - cy, n2.x - cx) }
+end
+
 -- Tree geometry and state, on the engine's own scale. The cost is left out when the engine finds no path.
 -- "frame" is the frame art the engine puts on the node (allocated, can allocate, free), in the engine's names.
 -- "group", "orbit", "radius" and "angle" give the arc geometry the engine draws between two nodes of the same group.
 -- "hidden" marks a passive the engine does not draw because what unlocks it is missing (for example, the Oracle ones).
 function commands.tree()
 	local nodes, tree = build.spec.nodes, build.spec.tree
+	-- Art as PoB draws it: each piece is centred on x, y, and width and height are half its size.
+	-- Base classes: ringSize (the grey ring), activeSize and activeAngle (the lit ring, turned to the class start, PoB's formula).
+	-- Ascendancies (ascendancy = true): replace and replaceBy are PoB's rules for which one is drawn.
 	local backgrounds = array()
-	local function classBackgroundRing(c) return c.background.bg and c.background.bg.width or 0 end
 	for _, c in pairs(tree.classes) do
 		local bg = c.background
-		if bg then backgrounds[#backgrounds + 1] = { class = c.name, image = bg.image, x = bg.x * tree.scaleImage, y = bg.y * tree.scaleImage, width = bg.width, height = bg.height, side = 2 * bg.width, ring = 2 * classBackgroundRing(c), active = bg.active and bg.active.image or nil } end
+		if bg then
+			local x, y = bg.x * tree.scaleImage, bg.y * tree.scaleImage
+			local start = nodes[c.startNodeId]
+			backgrounds[#backgrounds + 1] = { class = c.name, image = bg.image, x = x, y = y, width = bg.width, height = bg.height,
+				ringSize = bg.bg and 2 * bg.bg.width or nil,
+				activeSize = bg.active and 2 * bg.active.width or nil,
+				activeAngle = start and (math.pi / 2 + math.atan2(start.y - y, start.x - x)) or nil }
+		end
+	end
+	local seenAscendancy = {}
+	for name, data in pairs(tree.ascendNameMap) do
+		local a = data.ascendClass
+		if a.background and not seenAscendancy[a] then
+			seenAscendancy[a] = true
+			local ab = a.background
+			backgrounds[#backgrounds + 1] = { class = name, base = data.class.name, ascendancy = true, image = ab.image,
+				x = ab.x * tree.scaleImage, y = ab.y * tree.scaleImage, width = ab.width, height = ab.height,
+				replace = a.replace or nil, replaceBy = a.replaceBy or nil }
+		end
 	end
 	local outNodes, links, roots, bounds = array(), array(), array(), {}
 	local allocatedTotal = 0
 	for _ in pairs(build.spec.allocNodes) do allocatedTotal = allocatedTotal + 1 end
 	for id, n in pairs(nodes) do
 		if n.x then
-			outNodes[#outNodes + 1] = { id = id, name = n.dn, type = n.type, x = n.x, y = n.y, allocated = n.alloc == true, ascendancy = n.ascendancyName,
+			outNodes[#outNodes + 1] = { id = id, name = n.dn, type = n.type, icon = n.icon, x = n.x, y = n.y, allocated = n.alloc == true, ascendancy = n.ascendancyName, weaponSet = n.alloc and n.allocMode ~= 0 and n.allocMode or nil,
 				cost = n.alloc and 0 or n.path and #pathNodes(n) or nil,
 				hidden = not build.treeTab.viewer:checkUnlockConstraints(build, n) or nil,
 				group = n.group and { x = n.group.x, y = n.group.y } or nil, orbit = n.group and n.o or nil,
 				radius = n.group and tree.orbitRadii[n.o + 1] * tree.scaleImage or nil, angle = n.angle,
-				frame = n.overlay and { allocated = n.overlay.alloc, canAllocate = n.overlay.path, free = n.overlay.unalloc, size = n.size } or nil }
+				frame = n.overlay and { allocated = n.overlay.alloc, canAllocate = n.overlay.path, free = n.overlay.unalloc, size = n.size } or nil,
+				jewelRing = jewelRingOf(id, n) }
 			bounds.minX, bounds.maxX = math.min(bounds.minX or n.x, n.x), math.max(bounds.maxX or n.x, n.x)
 			bounds.minY, bounds.maxY = math.min(bounds.minY or n.y, n.y), math.max(bounds.maxY or n.y, n.y)
 			local seen = {}
 			for _, other in ipairs(n.linkedId) do
 				if id < other and not seen[other] and nodes[other] and nodes[other].x then
 					seen[other] = true
-					links[#links + 1] = { id, other }
+					-- The engine lists each connection on one side only (PoB draws it from that node), so look on both.
+					local a, b, orbit = n, nodes[other], nil
+					for _, c in ipairs(a.connections or {}) do if c.id == other then orbit = c.orbit end end
+					if orbit == nil then
+						for _, c in ipairs(b.connections or {}) do if c.id == id then orbit = c.orbit end end
+						a, b = b, a
+					end
+					links[#links + 1] = { id, other, orbitArc(tree, a, b, orbit) }
 				end
 			end
 		end
 	end
 	for _, c in pairs(tree.classes) do roots[#roots + 1] = { class = c.name, id = c.startNodeId, current = c.name == build.spec.curClassName } end
-	return { nodes = outNodes, links = links, roots = roots, backgrounds = backgrounds, bounds = bounds, version = build.spec.treeVersion,
+	return { nodes = outNodes, links = links, roots = roots, backgrounds = backgrounds, ascend = build.spec.curAscendClassBaseName, bounds = bounds, version = build.spec.treeVersion,
 		total = { nodes = #outNodes, links = #links, allocated = allocatedTotal } }
 end
 
@@ -374,6 +436,13 @@ function handleMT:IsLoading() return false end
 function handleMT:SetLoadingPriority() end
 function handleMT:Unload() end
 NewImageHandle = function() return setmetatable({}, handleMT) end
+-- The engine loads the latest tree at startup, before the handles above exist, and it reads image sizes when it loads.
+-- So the tree cache is emptied and the latest tree is loaded again: now, and when the sizes arrive (tree_images).
+local function reloadLatestTree()
+	main.tree = {}
+	main:LoadTree(latestTreeVersion)
+end
+reloadLatestTree()
 
 -- Numbers to two decimals (or four for texture coordinates) to keep the answer small. inf and nan become 0.
 local function round(v, places)
@@ -476,7 +545,7 @@ end
 local function drawAt(p)
 	local viewer = build.treeTab.viewer
 	local zoomLevel, zoom, zoomX, zoomY = viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY
-	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = p.level, 1.2 ^ p.level, p.x, p.y
+	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = p.level, 1.2 ^ p.level * (p.zoomFix or 1), p.x, p.y
 	lastViewport = { x = 0, y = 0, width = p.width, height = p.height }
 	local ok, ops, files = pcall(recordTreeDraw, viewer, lastViewport)
 	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = zoomLevel, zoom, zoomX, zoomY
@@ -489,14 +558,21 @@ function commands.tree_images(p)
 	imageSizes = {}
 	local total = 0
 	for key, s in pairs(p.sizes or {}) do imageSizes[key] = { s[1], s[2] }; total = total + 1 end
+	reloadLatestTree() -- its sprite coordinates were computed from the sizes it had at startup
 	return { total = total }
 end
 
 -- The tree as PoB draws it at this zoom level (level) and offset (x, y). Highlighted search matches are drawn too.
+-- p.margin (optional, default 1): the drawing covers margin times the window, so small moves of the view need no new drawing.
+-- The scale (k) still comes from the window size, so the drawing keeps the same zoom.
 function commands.tree_draw(p)
-	local ops, files, viewer = drawAt(p)
-	local k = math.min(p.width, p.height) / build.spec.tree.size * viewer.zoom
-	return { ops = ops, files = files, view = { k = round(k, 6), x = round(viewer.zoomX + p.width / 2), y = round(viewer.zoomY + p.height / 2) }, total = #ops }
+	local margin = p.margin or 1
+	local bigWidth, bigHeight = p.width * margin, p.height * margin
+	-- PoB scales the tree by the smaller side of the viewport. The zoom is corrected so the big drawing has the window's scale.
+	local zoomFix = math.min(p.width, p.height) / math.min(bigWidth, bigHeight)
+	local ops, files = drawAt({ level = p.level, x = p.x, y = p.y, width = bigWidth, height = bigHeight, zoomFix = zoomFix })
+	local k = math.min(p.width, p.height) / build.spec.tree.size * 1.2 ^ p.level
+	return { ops = ops, files = files, view = { k = round(k, 6), x = round(p.x + bigWidth / 2), y = round(p.y + bigHeight / 2) }, total = #ops }
 end
 
 ---------------------------------------------------------------------------
@@ -549,10 +625,17 @@ end
 function commands.passive_info(p)
 	local n = build.spec.nodes[p.id]
 	if not n or not n.dn then error("Passiva desconhecida nesta árvore.", 0) end
-	local steps = array()
-	if not n.alloc and n.path then for _, c in ipairs(pathNodes(n)) do if c ~= n then steps[#steps + 1] = c.dn end end end
+	local steps, pathIds, dependIds = array(), array(), array()
+	if not n.alloc and n.path then
+		for _, c in ipairs(pathNodes(n)) do if c ~= n then steps[#steps + 1] = c.dn; pathIds[#pathIds + 1] = c.id end end
+	end
+	-- What PoB colours on hover: the path to an unallocated node (green), or the nodes that depend on an allocated one (red).
+	if n.alloc then
+		for _, d in ipairs(n.depends or {}) do if d ~= n and d.alloc then dependIds[#dependIds + 1] = d.id end end
+	end
 	return { id = n.id, name = n.dn, type = n.type, ascendancy = n.ascendancyName, allocated = n.alloc == true,
-		cost = n.alloc and 0 or n.path and #pathNodes(n) or nil, lines = tooltipLines(n), path = steps }
+		cost = n.alloc and 0 or n.path and #pathNodes(n) or nil, lines = tooltipLines(n), path = steps,
+		pathIds = pathIds, dependIds = dependIds }
 end
 
 -- Passive search for the Passives tab: PoB's search, limited to passives the build has or can reach.

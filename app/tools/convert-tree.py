@@ -84,14 +84,26 @@ def convert(source, target, names=None):
             base = name[:-len('.png')]
             im = Image.open(path)
             im.load()
+        elif name.lower().endswith('.webp'):
+            # Tree 1.0 keeps its sprite sheets (backgrounds per ascendancy, frames, skill icons) as WebP.
+            base = name[:-len('.webp')]
+            im = Image.open(path)
+            im.load()
         else:
             continue
         im = im.convert('RGBA')
-        out = base + '.png'
-        if out in used:
-            raise SystemExit(f'Repeated names in {source}: {out}')
-        used.add(out)
-        im.save(os.path.join(target, out), optimize=True)
+        if name.lower().endswith('.webp'):
+            out = name  # big sprite sheets stay WebP (a PNG of 3000x3000 would be far bigger)
+            if out in used:
+                raise SystemExit(f'Repeated names in {source}: {out}')
+            used.add(out)
+            save_image(im, os.path.join(target, out))
+        else:
+            out = base + '.png'
+            if out in used:
+                raise SystemExit(f'Repeated names in {source}: {out}')
+            used.add(out)
+            im.save(os.path.join(target, out), optimize=True)
         sizes[name] = {'file': out, 'w': im.width, 'h': im.height}
     with open(os.path.join(target, 'sizes.json'), 'w', encoding='utf-8') as f:
         json.dump(sizes, f, ensure_ascii=False, indent=1)
