@@ -100,22 +100,23 @@ const TreeCanvas = (() => {
   // weapon set takes that set's colour, as PoB does. Ascendancy links have their own style.
   function drawLinks({ k, x, y }) {
     const batches = new Map(); // colour -> { used, list }
-    for (const [a, b] of state.links) {
+    for (const [a, b, arc] of state.links) {
       if (a.ascendancy) continue;
       // Two nodes of different weapon sets are not joined, as in PoB.
       const used = a.allocated && b.allocated && (!a.weaponSet || !b.weaponSet || a.weaponSet === b.weaponSet);
       const set = used ? (a.weaponSet || b.weaponSet) : 0;
       const color = STYLE.color.weaponSet[set] || (used ? STYLE.color.linkAllocated : STYLE.color.linkFree);
       if (!batches.has(color)) batches.set(color, { used, list: [] });
-      batches.get(color).list.push([a, b]);
+      batches.get(color).list.push([a, b, arc]);
     }
     const ordered = [...batches].sort((p, q) => Number(p[1].used) - Number(q[1].used));
     for (const [color, { used, list }] of ordered) {
       ctx.strokeStyle = color;
       ctx.lineWidth = used ? 2 : 1;
       ctx.beginPath();
-      for (const [a, b] of list) {
-        if (sameOrbit(a, b)) { addArc(a, b, k, x, y); continue; }
+      for (const [a, b, arc] of list) {
+        // The arc the engine gives (PoB's BuildConnector); without one PoB draws a straight line.
+        if (arc) { addEngineArc(arc, k, x, y); continue; }
         ctx.moveTo(a.x * k + x, a.y * k + y);
         ctx.lineTo(b.x * k + x, b.y * k + y);
       }
