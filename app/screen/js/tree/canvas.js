@@ -272,6 +272,9 @@ const TreeCanvas = (() => {
     return names[n.type]?.[state] ?? null;
   }
 
+  // Share of the frame's width that the hole of the ring takes: the icon is drawn at this size.
+  const ICON_IN_RING = 0.74;
+
   function onScreen(px, py, s, view) {
     return px >= -s && py >= -s && px <= view.width + s && py <= view.height + s;
   }
@@ -293,14 +296,14 @@ const TreeCanvas = (() => {
       if (!onScreen(px, py, s, view)) continue;
       // In colour only when taken (PoB: the taken passives stand out from the rest).
       const lit = n.ascendancy ? n.ascendancy === state.currentAscend && !!n.allocated : n.allocated;
-      if (n.ascendancy) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(px, py, s / 2 * 0.9, 0, Math.PI * 2);
-        ctx.clip();
-      }
-      ctx.drawImage(lit ? skills : gray, rect.x, rect.y, rect.w, rect.h, px - s / 2, py - s / 2, s, s);
-      if (n.ascendancy) ctx.restore();
+      // The icon fits inside the ring: smaller than the frame, and cut to a circle.
+      const d = n.ascendancy ? s : s * ICON_IN_RING;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, d / 2 * (n.ascendancy ? 0.9 : 0.98), 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(lit ? skills : gray, rect.x, rect.y, rect.w, rect.h, px - d / 2, py - d / 2, d, d);
+      ctx.restore();
     }
   }
 
