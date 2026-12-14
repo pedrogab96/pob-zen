@@ -325,14 +325,19 @@ function commands.item_swap(p)
 	return state()
 end
 
--- Same gem fields and processing used by the engine's own Skills tab.
-function commands.gem_update(p)
+local function editableGem(p)
 	local group = build.skillsTab.socketGroupList[p.group]
 	local gem = group and group.gemList[p.gem]
 	if not gem then error("Esta gema não está mais na build. Selecione de novo.", 0) end
 	if p.gem == 1 and (group.source or group.sourceItem or group.sourceNode) then
 		error("Esta habilidade vem de um item ou passiva. Altere a origem dela.", 0)
 	end
+	return group, gem
+end
+
+-- Same gem fields and processing used by the engine's own Skills tab.
+function commands.gem_update(p)
+	local group, gem = editableGem(p)
 	local function integer(value, label, min, max)
 		if type(value) ~= "number" or value ~= math.floor(value) or value < min or value > max then
 			error(label .. " inválido.", 0)
@@ -348,6 +353,80 @@ function commands.gem_update(p)
 	build.skillsTab:ProcessSocketGroup(group)
 	recalculate()
 	return state()
+end
+
+local function selectableGem(id)
+	local gem = build.data.gems[id]
+	local effect = gem and gem.grantedEffect
+	return effect and not effect.fromItem and not effect.fromTree and not effect.hideFromSideBar and not effect.legacy and gem or nil
+end
+
+-- The picker only offers gems known to this fixed engine, never guesses from the artwork catalogue.
+function commands.gem_search(p)
+	local query = tostring(p.text or ""):lower():sub(1, 100)
+	local matches = {}
+	for id in pairs(build.data.gems) do
+		local gem = selectableGem(id)
+		if gem then
+			local effect = gem.grantedEffect
+			local support = effect.support or false
+			if (p.kind ~= "support" or support) and (p.kind ~= "active" or not support) and gem.name:lower():find(query, 1, true) then
+				matches[#matches + 1] = { id = id, name = gem.name, support = support, color = effect.color,
+					level = build.skillsTab:ProcessGemLevel(gem), unsupported = effect.unsupported or false }
+			end
+		end
+	end
+	table.sort(matches, function(a, b) if a.name == b.name then return a.id < b.id end return a.name < b.name end)
+	local total = #matches
+	while #matches > 60 do table.remove(matches) end
+	return { list = array(matches), total = total }
+end
+
+local function newGem(id, previous)
+	local data = selectableGem(id)
+	if not data then error("O motor atual não reconhece esta gema para seleção.", 0) end
+	return { gemId = id, nameSpec = data.name, level = build.skillsTab:ProcessGemLevel(data),
+		quality = previous and previous.quality or 0, enabled = not previous or previous.enabled ~= false,
+		enableGlobal1 = not previous or previous.enableGlobal1 ~= false, enableGlobal2 = not previous or previous.enableGlobal2 ~= false,
+		count = 1, corrupted = false, corruptLevel = 0 }
+end
+
+function commands.gem_add(p)
+	local gem = newGem(p.id)
+	local group = build.skillsTab.socketGroupList[p.group]
+	if p.group == 0 then
+		if build.data.gems[p.id].grantedEffect.support then error("Comece o novo grupo com uma habilidade.", 0) end
+		group = { label = "", enabled = true, gemList = {}, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
+		table.insert(build.skillsTab.socketGroupList, group)
+		p.group = #build.skillsTab.socketGroupList
+	end
+	if not group then error("Este grupo não está mais na build.", 0) end
+	table.insert(group.gemList, gem)
+	build.skillsTab:ProcessSocketGroup(group)
+	recalculate()
+	local r = state()
+	r.gemSelection = { group = p.group, gem = #group.gemList }
+	return r
+end
+
+function commands.gem_replace(p)
+	local group, previous = editableGem(p)
+	group.gemList[p.gem] = newGem(p.id, previous)
+	build.skillsTab:ProcessSocketGroup(group)
+	recalculate()
+	local r = state()
+	r.gemSelection = { group = p.group, gem = p.gem }
+	return r
+end
+
+function commands.gem_remove(p)
+	local group = editableGem(p)
+	table.remove(group.gemList, p.gem)
+	build.skillsTab:ProcessSocketGroup(group)
+	recalculate()
+	local r = state()
+	r.gemSelection = { group = p.group, gem = math.min(p.gem, #group.gemList) }
+	return r
 end
 
 -- The ring PoB draws around a socket that holds a jewel with a radius: outer and inner radius, in tree units (PoB's own sizes).

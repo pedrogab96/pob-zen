@@ -53,7 +53,43 @@ try {
   assert.deepEqual(reopened.skillGroups, steps.disabled.skillGroups);
   const undone = await request('open', { xml: steps.base.xml, name: 'gemas' });
   assert.equal(undone.skill.raw, steps.base.skill.raw);
-  const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/tests/gems-engine-alone.lua', buildFile], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  const search = await request('gem_search', { text: 'Cold Penetration', kind: 'support' });
+  assert(search.list.length && search.list.every(g => g.support));
+  assert.equal((await request('gem_search', { text: 'zzzz-no-such-gem' })).total, 0);
+  const chosen = search.list[0];
+  const added = await request('gem_add', { group: group.index, id: chosen.id });
+  assert.equal(added.skillGroups[group.index - 1].gems.length, group.gems.length + 1);
+  assert.equal(added.skillGroups[group.index - 1].gems.at(-1).id, chosen.id);
+  assert.deepEqual(added.gemSelection, { group: group.index, gem: group.gems.length + 1 });
+  const addedCopy = await request('open', { xml: added.xml, name: 'gemas' });
+  assert.equal(addedCopy.skillGroups[group.index - 1].gems.at(-1).id, chosen.id);
+  const removed = await request('gem_remove', { group: group.index, gem: group.gems.length + 1 });
+  assert.deepEqual(removed.skillGroups, steps.base.skillGroups);
+  assert.equal(removed.skill.raw, steps.base.skill.raw);
+  const replaced = await request('gem_replace', { group: group.index, gem: support.index, id: chosen.id });
+  assert.equal(replaced.skillGroups[group.index - 1].gems[support.index - 1].id, chosen.id);
+  assert.equal(replaced.skillGroups[group.index - 1].gems.length, group.gems.length);
+  await assert.rejects(request('gem_add', { group: group.index, id: 'unknown' }), /não reconhece/);
+  await assert.rejects(request('gem_replace', { ...granted, id: chosen.id }), /origem/);
+  await assert.rejects(request('gem_remove', granted), /origem/);
+  await assert.rejects(request('gem_remove', { group: 999, gem: 1 }), /Selecione/);
+  await assert.rejects(request('gem_add', { group: 0, id: chosen.id }), /habilidade/);
+  const active = (await request('gem_search', { text: 'Frostbolt', kind: 'active' })).list[0];
+  assert(active && !active.support);
+  const newGroup = await request('gem_add', { group: 0, id: active.id });
+  assert.equal(newGroup.skillGroups.length, steps.base.skillGroups.length + 1);
+  assert.equal(newGroup.skillGroups.at(-1).gems[0].id, active.id);
+  const empty = await request('gem_remove', { group: newGroup.gemSelection.group, gem: 1 });
+  assert.equal(empty.skillGroups.at(-1).gems.length, 0);
+  const refilled = await request('gem_add', { group: empty.skillGroups.at(-1).index, id: active.id });
+  assert.equal(refilled.skillGroups.at(-1).gems[0].id, active.id);
+  const baseAgain = await request('open', { xml: steps.base.xml, name: 'gemas' });
+  assert.deepEqual(baseAgain.skillGroups, steps.base.skillGroups);
+  const removedMain = await request('gem_remove', { group: group.index, gem: comet.index });
+  assert(!removedMain.skillGroups[group.index - 1].gems.some(g => g.name === 'Comet'));
+  console.log('PASSOU busca, adicionar, trocar, remover, novo grupo, grupo vazio, reabrir, desfazer e origem protegida.');
+  Object.assign(steps, { added, removed, replaced, removedMain });
+  const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/tests/gems-engine-alone.lua', buildFile, chosen.id], { encoding: 'utf8', maxBuffer: 1 << 24 });
   const oracle = {};
   for (const line of oracleText.split(/\r?\n/)) {
     const [tag, step, key, value] = line.split('\t');
@@ -68,7 +104,7 @@ try {
       assert(value !== undefined && [value, value * 100, value * 100 - 100].some(near), `${step}: ${stat.id}`);
       count++;
     }
-    assert(Math.abs(result.skill.raw - oracle[step].CombinedDPS) < 1e-6);
+    assert(Math.abs(result.skill.raw - oracle[step][result.skill.average ? 'CombinedAvg' : 'CombinedDPS']) < 1e-6, `${step}: dano da habilidade selecionada`);
     console.log(`PASSOU ${step}: ${count} números iguais ao motor sozinho; dano ${result.skill.text}`);
   }
   console.log('PASSOU grupos, nível, qualidade, ativação, erros sem perda, origem protegida, reabertura e desfazer.');
