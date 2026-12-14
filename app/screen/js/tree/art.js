@@ -76,6 +76,33 @@ const TreeArt = (() => {
     return rect;
   }
 
+  // The main colour of a node's icon, [r, g, b], for its glow: the average of the icon's pixels weighted by how colourful and bright they are.
+  const colorCache = new Map();
+  function iconColor(n) {
+    const rect = icon(n);
+    if (!rect || !art.skills) return null;
+    const key = rect.x + ',' + rect.y;
+    if (colorCache.has(key)) return colorCache.get(key);
+    const size = 8, c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(art.skills, rect.x, rect.y, rect.w, rect.h, 0, 0, size, size);
+    const px = g.getImageData(0, 0, size, size).data;
+    let r = 0, gr = 0, b = 0, wsum = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const max = Math.max(px[i], px[i + 1], px[i + 2]), min = Math.min(px[i], px[i + 1], px[i + 2]);
+      const w = px[i + 3] / 255 * (max - min + 20) * (max + 20);
+      r += px[i] * w; gr += px[i + 1] * w; b += px[i + 2] * w; wsum += w;
+    }
+    let col = wsum ? [r / wsum, gr / wsum, b / wsum] : null;
+    if (col) { // brighten, so a dark icon still glows
+      const top = Math.max(...col) || 1, f = 235 / top;
+      col = col.map(v => Math.min(255, Math.round(v * f)));
+    }
+    colorCache.set(key, col);
+    return col;
+  }
+
   // The rectangle of a node frame in its sheet, by the name the engine gives (for example "NotableFrameAllocated").
   function frame(name) {
     const sprite = name && index.frame[name];
@@ -110,7 +137,7 @@ const TreeArt = (() => {
   }
 
   return {
-    init, icon, frame, art: artOf, dimmed,
+    init, icon, iconColor, frame, art: artOf, dimmed,
     sheets: () => art,
     ready: () => !!art.skills,
   };

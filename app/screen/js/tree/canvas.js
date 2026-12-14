@@ -200,17 +200,24 @@ const TreeCanvas = (() => {
   }
 
   // Glow behind the taken passives, as PoB shows them: stronger for notables and keystones.
-  function drawGlow({ k, x, y }) {
+  function drawGlow(view) {
+    const { k, x, y } = view;
     for (const n of state.nodes) {
-      if (!n.allocated || isStart(n) || n.type === 'Socket') continue;
+      if (isStart(n) || n.type === 'Socket' || n.ascendancy) continue;
       const strong = n.type === 'Notable' || n.type === 'Keystone';
+      // Taken passives glow; the notables and keystones that are not taken keep a faint haze, as in PoB.
+      if (!n.allocated && !strong) continue;
       const s = artSize(n, k);
-      if (s < 4) continue;
-      const px = n.x * k + x, py = n.y * k + y, R = s * (strong ? 1.5 : 1.0);
-      const g = ctx.createRadialGradient(px, py, 0, px, py, R);
-      g.addColorStop(0, strong ? 'rgba(255, 210, 110, 0.85)' : 'rgba(255, 210, 110, 0.55)');
-      g.addColorStop(0.45, strong ? 'rgba(255, 190, 80, 0.4)' : 'rgba(255, 190, 80, 0.22)');
-      g.addColorStop(1, 'rgba(255, 214, 120, 0)');
+      if (s < (n.allocated ? 4 : 8)) continue;
+      const px = n.x * k + x, py = n.y * k + y;
+      if (!onScreen(px, py, s * 2, view)) continue;
+      const [r, gr, b] = TreeArt.iconColor(n) || [255, 210, 110];
+      const R = s * (strong ? 1.25 : 0.8);
+      const alpha = n.allocated ? (strong ? 0.3 : 0.16) : 0.09;
+      const g = ctx.createRadialGradient(px, py, s * 0.25, px, py, R);
+      g.addColorStop(0, `rgba(${r}, ${gr}, ${b}, ${alpha})`);
+      g.addColorStop(0.55, `rgba(${r}, ${gr}, ${b}, ${alpha * 0.45})`);
+      g.addColorStop(1, `rgba(${r}, ${gr}, ${b}, 0)`);
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(px, py, R, 0, Math.PI * 2);
