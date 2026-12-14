@@ -1,0 +1,16 @@
+# Só teste, saída de build e configuração local: não entram no repositório
+/proposta/
+/pacotes/
+/entrega/
+/guardado/
+/teste-molduras/
+/.openbot/
+/.claude/
+/.agents/
+/app/dist/
+/app/bin/
+/app/obj/
+*.pdb
+node_modules/
+# Clone separado do motor (PoB): fica fora deste repositório
+/motores/
