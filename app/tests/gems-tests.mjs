@@ -31,6 +31,8 @@ try {
   const support = group.gems.find(g => g.name === 'Supercritical');
   assert.equal(steps.base.skillGroups.length, 10);
   assert.equal(steps.base.skillGroups.reduce((n, g) => n + g.gems.length, 0), 48);
+  assert.deepEqual(steps.base.gemRequirements.attributes.map(a => [a.name, a.required, a.met]), [['Strength', 35, true], ['Dexterity', 30, true], ['Intelligence', 157, true]]);
+  assert.notEqual(steps.base.gemRequirements.attributes[0].required, steps.base.attributes.Strength);
   steps.level = await request('gem_update', { group: group.index, gem: comet.index, level: 20 });
   assert.equal(steps.level.skillGroups[group.index - 1].gems[comet.index - 1].level, 20);
   assert.notEqual(steps.level.skill.raw, steps.base.skill.raw);
@@ -53,19 +55,49 @@ try {
   assert.deepEqual(reopened.skillGroups, steps.disabled.skillGroups);
   const undone = await request('open', { xml: steps.base.xml, name: 'gemas' });
   assert.equal(undone.skill.raw, steps.base.skill.raw);
-  const search = await request('gem_search', { text: 'Cold Penetration', kind: 'support' });
-  assert(search.list.length && search.list.every(g => g.support));
-  assert.equal((await request('gem_search', { text: 'zzzz-no-such-gem' })).total, 0);
-  const chosen = search.list[0];
+  // The list the gem window shows: every gem the engine offers, and for supports its own answer to "does this fit the group".
+  const named = (reply, name, support) => reply.list.find(g => g.name === name && g.support === support);
+  const mainOptions = await request('gem_options', { group: group.index });
+  assert(mainOptions.list.length > 500);
+  assert.equal(new Set(mainOptions.list.map(g => g.id)).size, mainOptions.list.length);
+  assert.equal(mainOptions.checked, true);
+  assert(mainOptions.list.every(g => g.support ? typeof g.fits === 'boolean' : g.fits === undefined));
+  assert(mainOptions.list.some(g => g.fits === true) && mainOptions.list.some(g => g.fits === false));
+  // The game's id ("gameId") is the key of the artwork catalogue: through it every gem the engine offers has a picture entry and a description.
+  const catalogue = JSON.parse(readFileSync(root + 'app/screen/catalog/gems.json', 'utf8'));
+  const withoutEntry = mainOptions.list.filter(g => !catalogue[g.gameId?.split('/').pop()]?.description).map(g => g.name);
+  assert.deepEqual(withoutEntry, [], 'toda gema do motor precisa ter entrada com descricao no catalogo pelo gameId');
+  assert(steps.base.skillGroups.every(g => g.gems.every(gem => !gem.id || gem.gameId)), 'as gemas dos grupos carregam o gameId');
+  // The engine also lists meta skills (Cast on Critical) among the applied supports; those are not support gems, so only real supports are compared.
+  const appliedSupports = steps.base.skill.supports.map(name => named(mainOptions, name, true)).filter(Boolean);
+  assert(appliedSupports.length >= 3);
+  for (const applied of appliedSupports) assert.equal(applied.fits, true, `${applied.name}: suporte que o motor aplica precisa constar como compativel`);
+  const newSkillOptions = await request('gem_options', { group: 0 });
+  assert.equal(newSkillOptions.checked, false);
+  assert(newSkillOptions.list.every(g => g.fits === undefined));
+  assert.equal(newSkillOptions.list.length, mainOptions.list.length);
+  await assert.rejects(request('gem_options', { group: 999 }), /não está mais/);
+  const chosen = named(mainOptions, 'Cold Penetration', true);
+  assert(chosen && chosen.fits === true);
+  const misfit = mainOptions.list.find(g => g.fits === false && !g.unsupported);
+  assert(misfit);
   const added = await request('gem_add', { group: group.index, id: chosen.id });
   assert.equal(added.skillGroups[group.index - 1].gems.length, group.gems.length + 1);
   assert.equal(added.skillGroups[group.index - 1].gems.at(-1).id, chosen.id);
   assert.deepEqual(added.gemSelection, { group: group.index, gem: group.gems.length + 1 });
+  assert(added.skill.supports.includes(chosen.name), 'um suporte compativel entra nos suportes aplicados');
+  const addedGem = added.skillGroups[group.index - 1].gems.at(-1);
+  assert.equal(addedGem.level, chosen.level);
+  assert.deepEqual(addedGem.requirements, chosen.requirements);
   const addedCopy = await request('open', { xml: added.xml, name: 'gemas' });
   assert.equal(addedCopy.skillGroups[group.index - 1].gems.at(-1).id, chosen.id);
   const removed = await request('gem_remove', { group: group.index, gem: group.gems.length + 1 });
   assert.deepEqual(removed.skillGroups, steps.base.skillGroups);
   assert.equal(removed.skill.raw, steps.base.skill.raw);
+  const misfitAdded = await request('gem_add', { group: group.index, id: misfit.id });
+  assert(!misfitAdded.skill.supports.includes(misfit.name), 'um suporte incompativel nao e aplicado');
+  assert.equal(misfitAdded.skill.raw, steps.base.skill.raw);
+  assert.deepEqual((await request('gem_remove', { group: group.index, gem: group.gems.length + 1 })).skillGroups, steps.base.skillGroups);
   const replaced = await request('gem_replace', { group: group.index, gem: support.index, id: chosen.id });
   assert.equal(replaced.skillGroups[group.index - 1].gems[support.index - 1].id, chosen.id);
   assert.equal(replaced.skillGroups[group.index - 1].gems.length, group.gems.length);
@@ -74,8 +106,8 @@ try {
   await assert.rejects(request('gem_remove', granted), /origem/);
   await assert.rejects(request('gem_remove', { group: 999, gem: 1 }), /Selecione/);
   await assert.rejects(request('gem_add', { group: 0, id: chosen.id }), /habilidade/);
-  const active = (await request('gem_search', { text: 'Frostbolt', kind: 'active' })).list[0];
-  assert(active && !active.support);
+  const active = named(newSkillOptions, 'Frostbolt', false);
+  assert(active);
   const newGroup = await request('gem_add', { group: 0, id: active.id });
   assert.equal(newGroup.skillGroups.length, steps.base.skillGroups.length + 1);
   assert.equal(newGroup.skillGroups.at(-1).gems[0].id, active.id);
@@ -87,15 +119,34 @@ try {
   assert.deepEqual(baseAgain.skillGroups, steps.base.skillGroups);
   const removedMain = await request('gem_remove', { group: group.index, gem: comet.index });
   assert(!removedMain.skillGroups[group.index - 1].gems.some(g => g.name === 'Comet'));
-  console.log('PASSOU busca, adicionar, trocar, remover, novo grupo, grupo vazio, reabrir, desfazer e origem protegida.');
+  await request('open', { xml: steps.base.xml, name: 'gemas' });
+  const strengthGem = named(newSkillOptions, 'Earthquake', false);
+  assert(strengthGem);
+  steps.strengthSkill = await request('gem_add', { group: 0, id: strengthGem.id });
+  const earthquake = steps.strengthSkill.skillGroups.at(-1).gems[0];
+  assert.equal(earthquake.level, strengthGem.level);
+  assert.deepEqual(earthquake.requirements, strengthGem.requirements);
+  const earthquakeOptions = await request('gem_options', { group: steps.strengthSkill.gemSelection.group });
+  assert.equal(earthquakeOptions.checked, true);
+  assert(earthquakeOptions.list.some(g => g.fits === true) && earthquakeOptions.list.some(g => g.fits === false));
+  const strengthRequirement = steps.strengthSkill.gemRequirements.attributes.find(a => a.name === 'Strength');
+  assert(strengthRequirement.required > steps.base.gemRequirements.attributes[0].required);
+  assert.equal(strengthRequirement.met, false);
+  const afterRemoval = await request('gem_remove', { group: steps.strengthSkill.gemSelection.group, gem: 1 });
+  assert.deepEqual(afterRemoval.gemRequirements, steps.base.gemRequirements);
+  console.log('PASSOU lista de gemas, compatibilidade, adicionar, trocar, remover, novo grupo, grupo vazio, reabrir, desfazer e origem protegida.');
   Object.assign(steps, { added, removed, replaced, removedMain });
-  const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/tests/gems-engine-alone.lua', buildFile, chosen.id], { encoding: 'utf8', maxBuffer: 1 << 24 });
-  const oracle = {};
+  const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/tests/gems-engine-alone.lua', buildFile, chosen.id, strengthGem.id], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  const oracle = {}, oracleRequirements = {};
   for (const line of oracleText.split(/\r?\n/)) {
-    const [tag, step, key, value] = line.split('\t');
+    const [tag, step, key, value, met] = line.split('\t');
     if (tag === 'RESULT') (oracle[step] ??= {})[key] = Number(value);
+    if (tag === 'GEMREQ') (oracleRequirements[step] ??= {})[key] = { required: Number(value), met: met === 'true' };
   }
   for (const [step, result] of Object.entries(steps)) {
+    for (const attr of result.gemRequirements.attributes) {
+      assert.deepEqual({ required: attr.required, met: attr.met }, oracleRequirements[step][attr.name.slice(0, 3)], `${step}: requisito ${attr.name}`);
+    }
     let count = 0;
     for (const stat of result.numbers) {
       if (stat.n === undefined) continue;

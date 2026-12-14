@@ -3,40 +3,76 @@
 const Gems = (() => {
   const { h, byId } = Dom;
   let selectedGroup = 0, selectedGem = 0;
-  let renderedState, pickerVersion = 0, searchTimer;
+  let renderedState;
+  let detailsOpen = false;
   const key = (group, gem) => `${group.index}:${gem.index}`;
   const kindName = { active: 'Habilidade', spirit: 'Gema de espírito', support: 'Suporte' };
 
-  function icon(gem, large = false) {
-    const frame = h('span', { class: 'gem-icon gem-color-' + (gem.color || 0) + (large ? ' gem-icon-large' : ''), 'aria-hidden': 'true' },
-      h('span', { class: 'gem-fallback' }, gem.support ? '◆' : '✦'));
-    Catalog.buildGem(gem).then(data => {
-      const path = large ? data?.art || data?.image : data?.image;
-      if (!path) { frame.title = 'Imagem indisponível'; return; }
-      const image = h('img', { src: path, alt: '', draggable: 'false', onerror: () => image.remove() });
-      image.addEventListener('load', () => frame.firstElementChild.hidden = true);
-      frame.append(image);
-    }).catch(() => { frame.title = 'Imagem indisponível'; });
-    return frame;
+  // The gem window: group null starts a new skill, replacing swaps that gem.
+  const pick = (group, replacing) => GemPicker.open({ group, replacing, onClose: changed => { if (changed) reveal(); } });
+
+  // The window rebuilds the list behind it, so the focus goes back to the gem it touched last.
+  function reveal() {
+    const button = byId('gemSkills').querySelector(`[data-gem="${selectedGroup}:${selectedGem}"]`);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest' });
   }
 
-  function choose(group, gem) {
-    ++pickerVersion; clearTimeout(searchTimer);
+  function setDetailsOpen(open) {
+    detailsOpen = open;
+    byId('gemDetail').hidden = !open;
+    byId('gems').classList.toggle('gem-details-open', open);
+    for (const button of byId('gemSkills').querySelectorAll('.gem-details-link')) {
+      button.setAttribute('aria-expanded', String(open && button.dataset.detailGem === `${selectedGroup}:${selectedGem}`));
+    }
+  }
+
+  function closeDetails() {
+    setDetailsOpen(false);
+    const button = byId('gemSkills').querySelector(`[data-detail-gem="${selectedGroup}:${selectedGem}"]`);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function choose(group, gem, open = true) {
     selectedGroup = group.index; selectedGem = gem.index;
     for (const button of byId('gemSkills').querySelectorAll('[data-gem]')) {
       button.setAttribute('aria-pressed', String(button.dataset.gem === key(group, gem)));
     }
-    renderDetail(group, gem);
-    if (window.matchMedia('(max-width: 950px)').matches) byId('gemDetail').scrollIntoView({ block: 'start' });
+    setDetailsOpen(open);
+    if (open) {
+      renderDetail(group, gem);
+      byId('gemDetail').querySelector('button')?.focus({ preventScroll: true });
+      if (window.matchMedia('(max-width: 950px)').matches) byId('gemDetail').scrollIntoView({ block: 'start' });
+    }
   }
 
   function gemButton(group, gem) {
-    return h('button', { class: 'gem-socket' + (!gem.enabled ? ' gem-disabled' : '') + (gem.error || gem.unsupported ? ' gem-warning' : ''),
+    const name = `${gem.name} no grupo ${group.index}`;
+    const level = h('input', { type: 'number', min: '1', max: '40', step: '1', value: gem.level, 'aria-label': 'Nível de ' + name, disabled: gem.readOnly });
+    const quality = h('input', { type: 'number', min: '0', max: '100', step: '1', value: gem.quality || 0, 'aria-label': 'Qualidade de ' + name, title: 'Qualidade (%)', disabled: gem.readOnly });
+    const apply = event => {
+      event.preventDefault();
+      if (!level.checkValidity() || !quality.checkValidity()) return;
+      const nextLevel = Number(level.value), nextQuality = Number(quality.value);
+      if (nextLevel === gem.level && nextQuality === (gem.quality || 0)) return;
+      Build.change(`${gem.name}: nível e qualidade alterados`, 'gem_update', { group: group.index, gem: gem.index, level: nextLevel, quality: nextQuality });
+    };
+    const slot = h('button', { class: 'gem-socket' + (!gem.enabled ? ' gem-disabled' : '') + (gem.error || gem.unsupported ? ' gem-warning' : ''),
       'data-gem': key(group, gem), 'aria-pressed': String(group.index === selectedGroup && gem.index === selectedGem),
       'aria-label': `${gem.name}, ${gem.support ? 'suporte' : 'habilidade'}, nível ${gem.level}${!gem.enabled ? ', desativada' : ''}`,
-      title: gem.name, onclick: () => choose(group, gem) },
-      icon(gem), h('span', { class: 'gem-socket-name' }, gem.name),
+      title: gem.readOnly ? 'Ver ' + gem.name : 'Trocar ' + gem.name, onclick: () => { choose(group, gem, gem.readOnly); if (!gem.readOnly) pick(group, gem); } },
+      GemIcon(gem), h('span', { class: 'gem-socket-name' }, gem.name),
       h('small', {}, !gem.enabled ? 'Desativada' : `Nível ${gem.level}`));
+    return h('div', { class: 'gem-entry', 'data-gem-entry': key(group, gem) },
+      !gem.readOnly && h('button', { class: 'gem-remove', 'aria-label': 'Remover ' + name, title: 'Remover ' + gem.name,
+        onclick: () => Build.change(`${gem.name}: gema removida`, 'gem_remove', { group: group.index, gem: gem.index }) }, '×'),
+      slot,
+      h('form', { class: 'gem-inline-edit', onsubmit: apply }, h('label', {}, 'Nível', level), h('label', { title: 'Qualidade (%)' }, 'Qual.', quality),
+        h('button', { type: 'submit', 'aria-label': 'Aplicar valores de ' + name, title: 'Aplicar nível e qualidade', disabled: gem.readOnly }, '✓')),
+      h('button', { class: 'gem-details-link', 'data-detail-gem': key(group, gem), 'aria-controls': 'gemDetail',
+        'aria-expanded': String(detailsOpen && group.index === selectedGroup && gem.index === selectedGem),
+        onclick: () => choose(group, gem), 'aria-label': 'Detalhes de ' + name }, 'Detalhes'));
   }
 
   function groupRow(group) {
@@ -49,97 +85,35 @@ const Gems = (() => {
         !group.enabled && h('small', {}, 'Grupo desativado')),
       h('div', { class: 'gem-group-links' },
         h('div', { class: 'gem-active-list' }, active.map(gem => gemButton(group, gem))),
-        supports.length > 0 && h('div', { class: 'gem-support-list', 'aria-label': 'Suportes deste grupo' }, supports.map(gem => gemButton(group, gem)))),
-      group.source && h('p', { class: 'hint gem-source' }, 'Origem: ' + group.source.replace(/^Item:\d+:/, '')),
-      h('div', { class: 'gem-group-actions' }, h('button', { onclick: () => showPicker(group) }, 'Adicionar gema')));
-  }
-
-  function showPicker(group, replacing) {
-    clearTimeout(searchTimer);
-    const search = h('input', { type: 'search', placeholder: 'Nome da gema, em inglês', 'aria-label': 'Buscar gema', autocomplete: 'off' });
-    const kind = h('select', { 'aria-label': 'Tipo de gema' },
-      h('option', { value: 'all' }, 'Todas'), h('option', { value: 'active' }, 'Habilidades'), h('option', { value: 'support' }, 'Suportes'));
-    kind.value = group.index === 0 ? 'active' : replacing ? replacing.support ? 'support' : 'active' : group.gems.some(g => !g.support) ? 'support' : 'active';
-    kind.disabled = group.index === 0;
-    const status = h('p', { class: 'hint', role: 'status' });
-    const results = h('div', { class: 'gem-picker-results' });
-    const load = async () => {
-      const version = ++pickerVersion;
-      status.textContent = 'Buscando gemas…';
-      results.replaceChildren();
-      try {
-        const reply = await Engine.request('gem_search', { text: search.value.trim(), kind: kind.value }, { quiet: true });
-        if (version !== pickerVersion || !results.isConnected) return;
-        status.textContent = reply.total ? `${reply.total === 1 ? '1 gema encontrada' : `${reply.total} gemas encontradas`}${reply.total > reply.list.length ? `. Mostrando ${reply.list.length}; refine a busca` : ''}.` : 'Nenhuma gema encontrada.';
-        results.replaceChildren(...reply.list.map(gem => h('button', { class: 'gem-picker-option', onclick: () => {
-          Build.change(`${gem.name}: ${replacing ? 'gema trocada' : 'gema adicionada'}`, replacing ? 'gem_replace' : 'gem_add',
-            { group: group.index, ...(replacing ? { gem: replacing.index } : {}), id: gem.id });
-        } }, icon(gem), h('span', {}, h('strong', {}, gem.name), h('small', {}, gem.unsupported ? 'O motor não calcula esta gema' : gem.support ? 'Suporte' : 'Habilidade')))));
-      } catch (error) {
-        if (version !== pickerVersion || !results.isConnected) return;
-        status.textContent = error.message || 'Não consegui buscar as gemas.';
-        results.replaceChildren(h('button', { onclick: load }, 'Tentar de novo'));
-      }
-    };
-    search.addEventListener('input', () => { ++pickerVersion; clearTimeout(searchTimer); results.replaceChildren(); status.textContent = 'Buscando gemas…'; searchTimer = setTimeout(load, 180); });
-    kind.addEventListener('change', () => { clearTimeout(searchTimer); load(); });
-    const close = () => {
-      ++pickerVersion; clearTimeout(searchTimer);
-      const selected = State.current.skillGroups.find(g => g.index === selectedGroup);
-      const gem = selected?.gems.find(g => g.index === selectedGem);
-      if (gem) renderDetail(selected, gem); else emptyDetail(selected);
-    };
-    const panel = h('div', { class: 'gem-picker' },
-      h('div', { class: 'gem-picker-heading' }, h('h3', {}, replacing ? 'Trocar ' + replacing.name : group.index ? 'Adicionar ao grupo ' + group.index : 'Adicionar habilidade'), h('button', { onclick: close }, 'Fechar seleção')),
-      h('p', { class: 'hint' }, 'Gemas disponíveis no motor atual. Ao trocar, o nível será ajustado para a nova gema; a qualidade é mantida.'),
-      h('div', { class: 'gem-picker-search' }, search, kind), status, results);
-    const host = replacing && byId('gemPickerHost');
-    if (host) host.replaceChildren(panel); else byId('gemDetail').replaceChildren(panel);
-    panel.scrollIntoView({ block: window.matchMedia('(max-width: 950px)').matches ? 'start' : 'nearest' });
-    search.focus({ preventScroll: true });
-    load();
-  }
-
-  function emptyDetail(group) {
-    byId('gemDetail').replaceChildren(h('p', { class: 'hint' }, group ? 'Este grupo está vazio.' : 'Esta build não tem gemas.'),
-      h('button', { onclick: () => showPicker(group || { index: 0, gems: [] }) }, group ? 'Adicionar gema' : 'Adicionar habilidade'));
+        h('div', { class: 'gem-support-list', 'aria-label': 'Suportes deste grupo' }, supports.map(gem => gemButton(group, gem)),
+          h('button', { class: 'gem-add-socket', 'aria-label': 'Adicionar gema ao grupo ' + group.index, onclick: () => pick(group) },
+            h('span', { 'aria-hidden': 'true' }, '+'), h('small', {}, 'Adicionar')))),
+      group.source && h('p', { class: 'hint gem-source' }, 'Origem: ' + group.source.replace(/^Item:\d+:/, '')));
   }
 
   function renderDetail(group, gem) {
     const reference = h('div', { class: 'gem-reference' }, h('p', { class: 'hint' }, 'Carregando descrição…'));
-    const level = h('input', { type: 'number', min: '1', max: '40', step: '1', value: gem.level, 'aria-label': 'Nível da gema', disabled: gem.readOnly });
-    const quality = h('input', { type: 'number', min: '0', max: '100', step: '1', value: gem.quality || 0, 'aria-label': 'Qualidade da gema', disabled: gem.readOnly });
     const enabled = h('input', { type: 'checkbox', 'aria-label': 'Gema ativada', disabled: gem.readOnly });
     enabled.checked = gem.enabled;
-    const apply = () => {
-      if (!level.checkValidity() || !quality.checkValidity()) { level.reportValidity(); quality.reportValidity(); return; }
-      const next = { group: group.index, gem: gem.index, level: Number(level.value), quality: Number(quality.value), enabled: enabled.checked };
-      if (next.level === gem.level && next.quality === (gem.quality || 0) && next.enabled === gem.enabled) return Dom.notice('Os valores da gema estão iguais.');
-      Build.change(`${gem.name}: gema alterada`, 'gem_update', next);
-    };
+    enabled.addEventListener('change', () => Build.change(`${gem.name}: ${enabled.checked ? 'gema ativada' : 'gema desativada'}`,
+      'gem_update', { group: group.index, gem: gem.index, enabled: enabled.checked }));
     const req = gem.requirements || {};
     const requirements = [[req.level, 'nível'], [req.strength, 'Strength'], [req.dexterity, 'Dexterity'], [req.intelligence, 'Intelligence']]
       .filter(([value]) => value > 0).map(([value, label]) => `${value} ${label}`).join(' · ');
     byId('gemDetail').replaceChildren(...[
-      h('button', { class: 'gem-back', onclick: () => {
-        const button = byId('gemSkills').querySelector('[aria-pressed="true"]');
-        button?.scrollIntoView({ block: 'center' }); button?.focus({ preventScroll: true });
-      } }, 'Voltar às habilidades'),
+      h('button', { class: 'gem-close-details', onclick: closeDetails }, 'Fechar detalhes'),
       h('div', { class: 'gem-detail-heading' }, h('small', {}, gem.support ? 'SUPORTE' : 'HABILIDADE'), h('h2', {}, gem.name),
-        h('p', { class: 'hint' }, `Grupo ${group.index}${group.main ? ' · Usado no cálculo atual' : ''}`)),
-      icon(gem, true), reference,
+        h('p', { class: 'hint' }, `Grupo ${group.index}${group.main ? ' · Usado no cálculo atual' : ''}`),
+        h('p', { class: 'hint' }, `Nível ${gem.level} · Qualidade ${gem.quality || 0}%`)),
+      GemIcon(gem, true), reference,
       requirements && h('p', { class: 'gem-requirements' }, 'Requisitos da gema: ' + requirements),
       (!group.enabled || !gem.enabled) && h('p', { class: 'gem-alert' }, !group.enabled ? 'Este grupo está desativado na build.' : 'Esta gema está desativada na build.'),
       gem.error && h('p', { class: 'gem-alert' }, gem.error),
       gem.unsupported && h('p', { class: 'gem-alert' }, 'O motor atual não calcula esta habilidade.'),
+      group.source && h('p', { class: 'hint gem-detail-note' }, 'Origem: ' + group.source.replace(/^Item:\d+:/, '')),
       h('div', { class: 'gem-edit' },
-        h('div', { class: 'gem-edit-values' }, h('label', {}, 'Nível', level), h('label', {}, 'Qualidade (%)', quality)),
         h('label', { class: 'gem-enabled' }, enabled, 'Ativada na build'),
-        gem.readOnly ? h('p', { class: 'hint' }, 'Habilidade concedida por item ou passiva. Altere a origem dela.') : h('button', { class: 'strong', onclick: apply }, 'Aplicar e comparar')),
-      !gem.readOnly && h('div', { class: 'gem-detail-actions' },
-        h('button', { onclick: () => showPicker(group, gem) }, 'Trocar gema'),
-        h('button', { onclick: () => Build.change(`${gem.name}: gema removida`, 'gem_remove', { group: group.index, gem: gem.index }) }, 'Remover gema')),
-      h('div', { id: 'gemPickerHost' }),
+        gem.readOnly && h('p', { class: 'hint' }, 'Habilidade concedida por item ou passiva. Altere a origem dela.')),
       h('p', { class: 'hint gem-detail-note' }, 'Os suportes pertencem ao grupo da build. O motor decide quais se aplicam a cada habilidade.')].filter(child => child != null && child !== false));
     Catalog.buildGem(gem).then(data => {
       reference.replaceChildren(data ? h('div', {},
@@ -149,7 +123,6 @@ const Gems = (() => {
   }
 
   function render() {
-    ++pickerVersion; clearTimeout(searchTimer);
     if (renderedState !== State.current && State.current.gemSelection) {
       selectedGroup = State.current.gemSelection.group; selectedGem = State.current.gemSelection.gem;
     }
@@ -158,15 +131,22 @@ const Gems = (() => {
     let group = groups.find(g => g.index === selectedGroup) || groups.find(g => g.main && g.gems.length) || groups.find(g => g.gems.length);
     const gem = group?.gems.find(g => g.index === selectedGem) || group?.gems[0];
     if (gem) { selectedGroup = group.index; selectedGem = gem.index; }
-    const attrs = State.current.attributes;
+    const requirements = State.current.gemRequirements;
     byId('gemSkills').replaceChildren(
       h('div', { class: 'gem-page-heading' }, h('small', {}, 'SEU PERSONAGEM'), h('h2', {}, 'Gemas e habilidades'),
-        h('p', { class: 'hint' }, 'Escolha uma gema para ver os detalhes e ajustar a build.'),
-        h('button', { class: 'gem-new-skill', onclick: () => showPicker({ index: 0, gems: [] }) }, 'Adicionar habilidade')),
-      h('div', { class: 'gem-attributes' }, ...['Strength', 'Dexterity', 'Intelligence'].map((name, i) => h('span', { class: 'gem-attribute-' + (i + 1) }, h('small', {}, name), h('b', {}, attrs[name])))),
+        h('p', { class: 'hint' }, 'Clique na gema para trocar, use + para adicionar e × para remover.'),
+        h('button', { class: 'gem-new-skill', onclick: () => pick(null) }, 'Adicionar habilidade')),
+      h('section', { class: 'gem-requirements-bar', 'aria-label': 'Requisitos das gemas' }, h('h3', {}, 'Requisitos das gemas'),
+        h('p', { class: 'hint' }, requirements?.ignored ? 'O motor informa que os requisitos de atributos são ignorados nesta build.' : 'Habilidades e suportes considerados pelo motor. Equipamentos ficam fora desta faixa.'),
+        requirements ? h('div', { class: 'gem-attributes' }, requirements.attributes.map((attr, index) =>
+          h('span', { class: 'gem-attribute-' + (index + 1), 'data-gem-requirement': attr.name, title: attr.sources.join('\n') },
+            h('small', {}, attr.name), h('b', {}, Dom.formatNumber(attr.required, 0)),
+            h('small', { class: attr.met ? 'gem-requirement-met' : 'gem-requirement-unmet' }, attr.met ? 'Atendido' : 'Não atendido')))) :
+          h('p', { class: 'hint' }, 'O motor não informou os requisitos das gemas.')),
       h('div', { class: 'gem-groups' }, groups.map(groupRow)));
-    if (gem) renderDetail(group, gem);
-    else emptyDetail(group);
+    setDetailsOpen(detailsOpen && !!gem);
+    if (detailsOpen) renderDetail(group, gem);
+    else byId('gemDetail').replaceChildren();
   }
 
   return { render };

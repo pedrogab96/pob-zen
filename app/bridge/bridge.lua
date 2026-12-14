@@ -93,10 +93,11 @@ local function mainSkill()
 	local actor = env.minion or env.player
 	local skill = env.player.mainSkill
 	local showAverage = actor.mainSkill.activeEffect.statSet.skillFlags.showAverage
+	-- effectList holds the supports the engine really applies to this skill; supportList also keeps the ones that do not fit it.
 	local supports = array()
-	for _, s in ipairs(skill.supportList or {}) do
+	for _, s in ipairs(skill.effectList or {}) do
 		local gem = s.srcInstance and s.srcInstance.gemData
-		if not s.grantedEffect.fromItem then supports[#supports + 1] = gem and gem.name or s.grantedEffect.name end
+		if s ~= skill.activeEffect and not s.grantedEffect.fromItem then supports[#supports + 1] = gem and gem.name or s.grantedEffect.name end
 	end
 	local v = actor.output[showAverage and "CombinedAvg" or "CombinedDPS"] or 0
 	return {
@@ -173,6 +174,7 @@ local function itemSlots()
 end
 
 -- Gem groups come straight from the engine, including disabled and granted skills.
+-- "gameId" is the game's own id for the gem. The artwork catalogue is keyed by it, while the engine's id and name can differ.
 local function skillGroups()
 	local groups = array()
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
@@ -180,7 +182,7 @@ local function skillGroups()
 		for gemIndex, gem in ipairs(group.gemList) do
 			local effect = gem.grantedEffect or gem.gemData and gem.gemData.grantedEffect
 			gems[#gems + 1] = {
-				index = gemIndex, id = gem.gemId, name = gem.nameSpec ~= "" and gem.nameSpec or effect and effect.name or "Gem",
+				index = gemIndex, id = gem.gemId, gameId = (build.data.gems[gem.gemId] or {}).gameId, name = gem.nameSpec ~= "" and gem.nameSpec or effect and effect.name or "Gem",
 				level = gem.level, quality = gem.quality, enabled = gem.enabled ~= false,
 				support = effect and effect.support or false, color = effect and effect.color,
 				readOnly = gemIndex == 1 and (group.source ~= nil or group.sourceItem ~= nil or group.sourceNode ~= nil),
@@ -225,6 +227,29 @@ local function outsideAccount(items)
 	return r
 end
 
+-- Read the engine's final requirement breakdown; item requirements are deliberately excluded.
+-- No gem requirement formula or support-count rule is reproduced here.
+local function gemRequirements()
+	local actor = build.calcsTab.calcsEnv and build.calcsTab.calcsEnv.player
+	if not actor or not actor.breakdown then return nil end
+	local ignored = actor.modDB:Flag(nil, "IgnoreAttributeRequirements") or false
+	local attributes = array()
+	for _, definition in ipairs({ { "Str", "Strength" }, { "Dex", "Dexterity" }, { "Int", "Intelligence" } }) do
+		local breakdown = actor.breakdown["Req" .. definition[1]]
+		if not breakdown then return nil end
+		local required, met, sources = 0, true, array()
+		for _, row in ipairs(breakdown.rowList or {}) do
+			if (row.source == "Gem" or row.source == "Support Gems") and row.reqNum then
+				if row.reqNum > required then required, sources = row.reqNum, array() end
+				if row.reqNum == required and row.reqNum > 0 then sources[#sources + 1] = StripEscapes(row.sourceName or "Gem") end
+				if type(row.req) == "string" and row.req:sub(1, #colorCodes.NEGATIVE) == colorCodes.NEGATIVE then met = false end
+			end
+		end
+		attributes[#attributes + 1] = { name = definition[2], required = ignored and 0 or required, met = ignored or met, sources = sources }
+	end
+	return { attributes = attributes, ignored = ignored }
+end
+
 -- Full state after a change: numbers, points, warnings, items, the build XML, and lines the engine leaves out.
 local function state()
 	local env, spec = build.calcsTab.mainEnv, build.spec
@@ -245,6 +270,7 @@ local function state()
 	return {
 		name = lastName, xml = lastXml, level = build.characterLevel, class = spec.curClassName, ascendancy = spec.curAscendClassName,
 		attributes = { Strength = env.player.output.Str, Dexterity = env.player.output.Dex, Intelligence = env.player.output.Int },
+		gemRequirements = gemRequirements(),
 		points = points, treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
 		skill = mainSkill(), skillGroups = skillGroups(), enemy = enemy(), numbers = nums, warnings = warnings, items = items, outside = outsideAccount(items),
 	}
@@ -361,25 +387,38 @@ local function selectableGem(id)
 	return effect and not effect.fromItem and not effect.fromTree and not effect.hideFromSideBar and not effect.legacy and gem or nil
 end
 
--- The picker only offers gems known to this fixed engine, never guesses from the artwork catalogue.
-function commands.gem_search(p)
-	local query = tostring(p.text or ""):lower():sub(1, 100)
-	local matches = {}
+-- Every gem the picker can offer, never guessed from the artwork catalogue. The screen filters and searches this list.
+-- "fits" is the engine's own answer to "does this support work with a skill of this group?": the rule of the Skills tab's gem list (GemSelectControl),
+-- where one skill that accepts the support is enough. It is left out when the group has no skill the engine calculated, for example a disabled group.
+-- "level" and "requirements" are what the engine gives the gem when it is added. "gameId" is the key of the artwork catalogue.
+function commands.gem_options(p)
+	local group = build.skillsTab.socketGroupList[p.group]
+	if p.group ~= 0 and not group then error("Este grupo não está mais na build.", 0) end
+	local skills = group and group.displaySkillList or {}
+	local list = array()
 	for id in pairs(build.data.gems) do
 		local gem = selectableGem(id)
 		if gem then
 			local effect = gem.grantedEffect
 			local support = effect.support or false
-			if (p.kind ~= "support" or support) and (p.kind ~= "active" or not support) and gem.name:lower():find(query, 1, true) then
-				matches[#matches + 1] = { id = id, name = gem.name, support = support, color = effect.color,
-					level = build.skillsTab:ProcessGemLevel(gem), unsupported = effect.unsupported or false }
+			local level = build.skillsTab:ProcessGemLevel(gem)
+			local levelRequirement = effect.levels[level] and effect.levels[level].levelRequirement or 1
+			local fits
+			if support and skills[1] then
+				fits = false
+				for _, skill in ipairs(skills) do
+					if calcLib.canGrantedEffectSupportActiveSkill(effect, skill) then fits = true break end
+				end
 			end
+			list[#list + 1] = { id = id, gameId = gem.gameId, name = gem.name, support = support, color = effect.color, level = level, fits = fits, unsupported = effect.unsupported or false,
+				requirements = { level = levelRequirement,
+					strength = calcLib.getGemStatRequirement(levelRequirement, gem.reqStr, support),
+					dexterity = calcLib.getGemStatRequirement(levelRequirement, gem.reqDex, support),
+					intelligence = calcLib.getGemStatRequirement(levelRequirement, gem.reqInt, support) } }
 		end
 	end
-	table.sort(matches, function(a, b) if a.name == b.name then return a.id < b.id end return a.name < b.name end)
-	local total = #matches
-	while #matches > 60 do table.remove(matches) end
-	return { list = array(matches), total = total }
+	table.sort(list, function(a, b) if a.name == b.name then return a.id < b.id end return a.name < b.name end)
+	return { list = list, checked = skills[1] ~= nil }
 end
 
 local function newGem(id, previous)

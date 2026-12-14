@@ -51,7 +51,7 @@
     </div>
     <div id="gems" role="tabpanel" aria-labelledby="tabGems" hidden>
       <section id="gemSkills" aria-label="Habilidades e suportes"></section>
-      <section id="gemDetail" aria-label="Detalhes da gema"></section>
+      <section id="gemDetail" aria-label="Detalhes da gema" hidden></section>
     </div>
     <div id="passives" role="tabpanel" aria-labelledby="tabPassives" hidden>
       <label>O que você quer melhorar? <input id="search" type="search" placeholder="Nome ou efeito, em inglês. Ex.: spell damage" autocomplete="off" spellcheck="false"></label>
@@ -84,6 +84,7 @@
     <div id="warnings" role="tabpanel" aria-labelledby="tabWarnings" hidden></div>
   </section>
 </main>
+<dialog id="gemPicker" aria-labelledby="gpTitle"></dialog>
 <footer>Contas feitas pelo motor do Path of Building Community v0.25.0 (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>
 <script src="js/texts.js"></script>
 <script src="js/dom.js"></script>
@@ -96,6 +97,8 @@
 <script src="js/views/summary.js"></script>
 <script src="js/views/changes.js"></script>
 <script src="js/views/items.js"></script>
+<script src="js/views/gem-icon.js"></script>
+<script src="js/views/gem-picker.js"></script>
 <script src="js/views/gems.js"></script>
 <script src="js/views/passives.js"></script>
 <script src="js/views/warnings.js"></script>

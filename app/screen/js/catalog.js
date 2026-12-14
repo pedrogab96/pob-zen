@@ -56,10 +56,11 @@ const Catalog = (() => {
     return null;
   }
 
-  // Engine metadata ids and toolkit ids share the final path component.
+  // The final path component of the engine's "gameId" is the toolkit key. The engine's own id and the name are only fallbacks:
+  // a support can carry another tier name here, and two different gems can share one name.
   async function buildGem(reference) {
     const gems = await read('gems');
-    const key = reference.id?.split('/').pop();
+    const key = [reference.gameId, reference.id].map(id => id?.split('/').pop()).find(id => id && Object.hasOwn(gems, id));
     const entry = (key && gems[key]) || Object.values(gems).find(g => g.name === reference.name);
     if (!entry) return null;
     return { ...entry, image: await icon(entry.icon), art: await icon(entry.itemArt) };

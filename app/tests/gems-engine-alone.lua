@@ -8,6 +8,17 @@ local function output(step)
 	for key, value in pairs(build.calcsTab.mainOutput) do
 		if type(value) == "number" then print(string.format("RESULT\t%s\t%s\t%.17g", step, key, value)) end
 	end
+	local actor = build.calcsTab.calcsEnv.player
+	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
+		local maximum, satisfied = 0, true
+		for _, row in ipairs(actor.breakdown["Req" .. attr].rowList) do
+			if row.source ~= "Item" then
+				maximum = math.max(maximum, row.reqNum or 0)
+				if type(row.req) == "string" and row.req:find(colorCodes.NEGATIVE, 1, true) == 1 then satisfied = false end
+			end
+		end
+		print(string.format("GEMREQ\t%s\t%s\t%d\t%s", step, attr, maximum, tostring(satisfied)))
+	end
 end
 output("base")
 local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
@@ -36,3 +47,10 @@ loadBuildFromXML(original, "gems-test"); build.buildFlag = true; runCallback("On
 group = build.skillsTab.socketGroupList[build.mainSocketGroup]
 for index, gem in ipairs(group.gemList) do if gem.nameSpec == "Comet" then table.remove(group.gemList, index); break end end
 build.skillsTab:ProcessSocketGroup(group); output("removedMain")
+loadBuildFromXML(original, "gems-test"); build.buildFlag = true; runCallback("OnFrame")
+local strengthId = BUILDS[3]:gsub("\\", "/"):match("(Metadata/Items/Gems/.*)$")
+local strengthData = assert(build.data.gems[strengthId])
+local strengthGroup = { label = "", enabled = true, gemList = { { gemId = strengthId, nameSpec = strengthData.name,
+	level = build.skillsTab:ProcessGemLevel(strengthData), quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0 } }, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
+table.insert(build.skillsTab.socketGroupList, strengthGroup)
+build.skillsTab:ProcessSocketGroup(strengthGroup); output("strengthSkill")

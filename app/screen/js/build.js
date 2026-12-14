@@ -10,9 +10,10 @@ const Build = (() => {
     refresh = callbacks.refresh;
   }
 
-  // Every build change goes through here. An engine error becomes a notice and the screen stays as it was.
-  async function ask(command, data, onArrive) {
-    if (Engine.busy()) return;
+  // Every build change goes through here. An engine error becomes a notice (or goes to onError, for a window that hides the notice)
+  // and the screen stays as it was. Resolves true when the change was applied.
+  async function ask(command, data, onArrive, onError = message => Dom.notice(message, true)) {
+    if (Engine.busy()) return false;
     Dom.notice('');
     try {
       const r = await Engine.request(command, data);
@@ -23,8 +24,10 @@ const Build = (() => {
       render();
       refresh();
       if (!Dom.byId('passives').hidden) searchPassives();
+      return true;
     } catch (e) {
-      if (e.message) Dom.notice(e.message, true);
+      if (e.message) onError(e.message);
+      return false;
     }
   }
 
@@ -56,17 +59,17 @@ const Build = (() => {
     });
   }
 
-  const change = (phrase, command, data) => ask(command, data, r => {
+  const change = (phrase, command, data, onError) => ask(command, data, r => {
     State.history.push(State.current.xml);
     State.previous = State.current;
     State.lastChange = typeof phrase === 'function' ? phrase(r) : phrase;
-  });
+  }, onError);
 
-  function undo() {
+  function undo(onError) {
     return ask('open', { xml: State.history.at(-1), name: State.current.name }, () => {
       State.history.pop();
       State.previous = null;
-    });
+    }, onError);
   }
 
   function announcePending() {
