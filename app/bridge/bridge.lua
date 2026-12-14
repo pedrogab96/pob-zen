@@ -802,15 +802,19 @@ end
 -- Lines of PoB's own node tooltip (the same text the engine shows when the mouse is over a passive).
 -- The tooltip is written into a plain recorder; PoB's tip lines ("Tip:" and the right-click hints) are left out.
 local function tooltipLines(node)
-	local lines = {}
+	local lines, tones = {}, {}
 	local recorder = setmetatable({ childTooltips = {} }, { __index = function() return function() end end })
 	function recorder:AddLine(_, text)
 		local t = StripEscapes(text or "")
-		if t ~= "" and not t:match("^Tip:") and not t:match("Right%-Click") then lines[#lines + 1] = t end
+		if t ~= "" and not t:match("^Tip:") and not t:match("Right%-Click") then
+			lines[#lines + 1] = t
+			-- PoB paints a stat change green when it is better and red when it is worse: the screen gets that as "better" or "worse".
+			tones[#lines] = (text:find(colorCodes.POSITIVE, 1, true) and "better") or (text:find(colorCodes.NEGATIVE, 1, true) and "worse") or false
+		end
 	end
 	function recorder:AddSeparator() end
 	build.treeTab.viewer:AddNodeTooltip(recorder, node, build, 0)
-	return lines
+	return lines, tones
 end
 
 -- Attribute passives (Strength, Dexterity or Intelligence): PoB asks which one before it allocates, for the passive itself or for the
@@ -831,6 +835,7 @@ function commands.passive_info(p)
 	local n = build.spec.nodes[p.id]
 	if not n or not n.dn then error("Passiva desconhecida nesta árvore.", 0) end
 	local steps, pathIds, dependIds = array(), array(), array()
+	local lines, tones = tooltipLines(n)
 	if not n.alloc and n.path then
 		for _, c in ipairs(pathNodes(n)) do if c ~= n then steps[#steps + 1] = c.dn; pathIds[#pathIds + 1] = c.id end end
 	end
@@ -839,7 +844,7 @@ function commands.passive_info(p)
 		for _, d in ipairs(n.depends or {}) do if d ~= n and d.alloc then dependIds[#dependIds + 1] = d.id end end
 	end
 	return { id = n.id, name = n.dn, type = n.type, ascendancy = n.ascendancyName, allocated = n.alloc == true,
-		cost = n.alloc and 0 or n.path and #pathNodes(n) or nil, lines = tooltipLines(n), path = steps,
+		cost = n.alloc and 0 or n.path and #pathNodes(n) or nil, lines = lines, tones = tones, path = steps,
 		pathIds = pathIds, dependIds = dependIds, refused = refusal(n), attributes = attributeChoices(n), attribute = n.alloc and n.isAttribute and n.dn or nil }
 end
 

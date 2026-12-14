@@ -94,7 +94,8 @@ const TREE_TEXTS = {
   searchClear: 'Limpar',
   searchCount: n => n === 0 ? 'Nenhuma passiva encontrada.' : `${n} ${n === 1 ? 'passiva encontrada' : 'passivas encontradas'}, destacadas no mapa.`,
   hoverNotBuilt: 'Ainda não está na build',
-  hoverBuilt: 'Já está na build',
-  hoverPath: 'Caminho até ela',
+  hoverGain: 'Ao alocar', hoverLose: 'Ao remover',
+  gold: (n, remove) => `${n} Gold para ${remove ? 'remover' : 'alocar'}`,
+  pointsBack: n => `${n} ${n === 1 ? 'ponto volta' : 'pontos voltam'} ao remover`,
   nodeTypes: { Normal: 'Passiva pequena', Notable: 'Notável', Keystone: 'Chave', Socket: 'Espaço de joia', ClassStart: 'Início de classe', AscendClassStart: 'Início de ascendência' },
 };

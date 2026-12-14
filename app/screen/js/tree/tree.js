@@ -39,20 +39,39 @@ const Tree = (() => {
   }
 
   // ---- hover card: the name and status come from the node at once; the lines of PoB's tooltip come from the engine ----
+  // PoB's tooltip is a flat list: the passive's own effects, then "Allocating this node ... will give you:" followed by the changes
+  // (painted green or red by the engine, `tones`), then the gold and the points that come back. The card keeps the effects and the last
+  // change block (with the whole path, which is what a click does), the gold and the points. The repeated name, the "N points to node"
+  // and "No changes" lines and the "[... per point]" parts are left out.
+  function hoverLines(info, n) {
+    const effects = [], gains = [], extras = [];
+    let inGains = false;
+    info.lines.forEach((line, i) => {
+      const gold = line.match(/^([\d.,]+) Gold required to (un)?allocate/);
+      const back = line.match(/^(\d+) points? gained from unallocating/);
+      if (/will give you:$/.test(line)) { inGains = true; gains.length = 0; }
+      else if (gold) extras.push(T.gold(gold[1], !!gold[2]));
+      else if (back) extras.push(T.pointsBack(+back[1]));
+      else if (/^\d+ points? to node|^No changes from/.test(line) || (!effects.length && !inGains && line === n.name)) return;
+      else (inGains ? gains : effects).push({ text: line.replace(/ \[[^\]]*\]/g, ''), tone: info.tones?.[i] || '' });
+    });
+    const list = (cls, items) => Dom.h('ul', { class: 'lines ' + cls }, items.map(l => Dom.h('li', { class: l.tone }, l.text)));
+    return [
+      effects.length && list('effects', effects),
+      gains.length && Dom.h('div', { class: 'gain' }, Dom.h('small', {}, n.allocated ? T.hoverLose : T.hoverGain), list('', gains)),
+      extras.length && list('extras', extras.map(text => ({ text, tone: '' }))),
+    ];
+  }
+
   function cardFor(n) {
     const info = infoCache.get(n.id);
-    const status = n.allocated ? T.hoverBuilt
-      : n.cost === undefined ? T.costNone
-      : `${T.cost}: ${T.points(n.cost)}`;
-    const path = info && !n.allocated && info.path.length ? [Dom.h('p', { class: 'hint' }, T.hoverPath + ': ' + info.path.join(', '))] : [];
+    const cost = n.allocated ? null : n.cost === undefined ? T.costNone : `${T.cost}: ${T.points(n.cost)}`;
     return [
       Dom.h('strong', {}, n.name || T.noName),
-      Dom.h('small', {}, ' ' + (T.nodeTypes[n.type] ?? n.type)),
-      Dom.h('p', { class: 'hint' }, status),
+      cost && Dom.h('p', { class: 'hint' }, cost),
       n.weaponSet && Dom.h('p', { class: 'hint' }, T.inSet(n.weaponSet)),
       info?.refused && Dom.h('p', { class: 'hint worse' }, info.refused),
-      info && Dom.h('ul', { class: 'lines' }, info.lines.map(line => Dom.h('li', {}, line))),
-      ...path,
+      ...(info ? hoverLines(info, n) : []),
     ];
   }
 
