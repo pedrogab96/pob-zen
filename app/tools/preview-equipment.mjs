@@ -40,7 +40,8 @@ const bootstrap = `(() => {
         try { const data = await fetch('/__preview/engine', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(message.data)}).then(r => r.json()); emit({type:'engine', data}); }
         catch { emit({type:'engine', data:{n:message.data.n,error:'Falha no motor da prévia.'}}); }
       } else if (message.type === 'poeSession') emit({type:'poeSession', signedIn:true});
-      else if (message.type === 'poeCharacters') emit({type:'poeCharacters', characters:[{name:'Teste', class:'Acolyte of Chayula', level:90, league:'Standard'}]});
+      else if (message.type === 'poeCharacters') emit({type:'poeCharacters', at:Date.now(), characters:[{name:'Teste', class:'Acolyte of Chayula', level:90, league:'Standard'}, {name:'Exemplo Bruxa', class:'Witch2', level:92, league:'Standard'}, {name:'Exemplo Caçador', class:'Ranger', level:11, league:'Conquerors of Wraeclast'}, {name:'Exemplo Druida', class:'Druid1', level:96, league:'Standard'}, {name:'Exemplo Mercenário', class:'Mercenary3', level:94, league:'Standard'}, {name:'Exemplo Monge', class:'Monk2', level:91, league:'Standard'}, {name:'Exemplo Feiticeira', class:'Sorceress', level:17, league:'Standard'}]});
+      else if (message.type === 'poeSignOut') emit({type:'poeSignedOut'});
       else if (message.type === 'poeUpdate') emit({type:'poeUpdated', who:'Teste', character:window.__poeCharacter});
       else if (message.type === 'poeCharacter') emit({type:'poeCharacter', name:message.name, character:window.__poeCharacter}); // the page puts a made-up character here
       else if (message.type === 'save') emit({type:'error',text:'Prévia no navegador: salvar arquivo está disponível na janela do aplicativo.'});

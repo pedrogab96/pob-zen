@@ -77,6 +77,7 @@ sealed class MainWindow : Form
         router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
         router.On("open", _ => BeginInvoke(new Action(ChooseAndOpenBuild)));
         router.On("poeSession", m => PostToScreen(new JsonObject { ["type"] = "poeSession", ["signedIn"] = poe.IsSignedIn }));
+        router.On("poeSignOut", m => { poe.SignOut(); PostToScreen(new JsonObject { ["type"] = "poeSignedOut" }); });
         router.On("poeCharacters", m => _ = AskPoe(async () =>
         {
             var (characters, at) = await poe.ListCharactersAsync((bool?)m["askAgain"] ?? false);
@@ -85,7 +86,11 @@ sealed class MainWindow : Form
         router.On("poeCharacter", m =>
         {
             var name = (string)m["name"]!;
-            _ = AskPoe(async () => new JsonObject { ["type"] = "poeCharacter", ["name"] = name, ["character"] = await poe.CharacterAsync(name) });
+            _ = AskPoe(async () =>
+            {
+                var (character, at, fromFile) = await poe.CharacterAsync(name, fresh: false);
+                return new JsonObject { ["type"] = "poeCharacter", ["name"] = name, ["character"] = character, ["at"] = at.ToUnixTimeMilliseconds(), ["fromFile"] = fromFile };
+            });
         });
         router.On("poeUpdate", m =>
         {
@@ -93,7 +98,8 @@ sealed class MainWindow : Form
             _ = AskPoe(async () =>
             {
                 var name = await poe.NameByHashAsync(hash);
-                return new JsonObject { ["type"] = "poeUpdated", ["who"] = name, ["character"] = await poe.CharacterAsync(name) };
+                var (character, _, _) = await poe.CharacterAsync(name, fresh: true);
+                return new JsonObject { ["type"] = "poeUpdated", ["who"] = name, ["character"] = character };
             });
         });
         router.On("save", m => BeginInvoke(new Action(() => SaveCopy((string)m["name"]!, (string)m["xml"]!))));

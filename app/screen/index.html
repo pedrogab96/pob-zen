@@ -99,9 +99,14 @@
 </dialog>
 <dialog id="poeImport" aria-labelledby="poeTitle">
   <h2 id="poeTitle">Importar personagem do Path of Exile 2</h2>
+  <div id="poeAccount" class="poe-account" hidden>
+    <span class="poe-dot" aria-hidden="true"></span><strong>Conta conectada</strong><span id="poeStamp" class="hint"></span>
+    <span class="poe-links"><button id="poeRefresh" class="plain">Buscar lista de novo</button><button id="poeSignOut" class="plain" title="Esquece o login para você entrar com outra conta">Sair da conta</button></span>
+  </div>
   <p id="poeStatus" class="hint" role="status"></p>
-  <select id="poeChars" size="8" aria-label="Personagens da conta" hidden></select>
-  <div class="code-actions"><button id="poeClose">Fechar</button><button id="poeSignIn">Entrar e listar personagens</button><button id="poeRefresh" hidden>Buscar lista de novo</button><button id="poeGo" class="strong" disabled>Importar</button></div>
+  <label id="poeLeagueRow" class="poe-league" hidden>Liga <select id="poeLeague"></select></label>
+  <select id="poeChars" size="9" aria-label="Personagens da conta" hidden></select>
+  <div class="code-actions"><button id="poeClose">Fechar</button><button id="poeSignIn" class="strong">Entrar com a conta do jogo</button><button id="poeGo" class="strong" hidden disabled>Importar</button></div>
 </dialog>
 <dialog id="gemPicker" aria-labelledby="gpTitle"></dialog>
 <footer>Contas feitas pelo motor do Path of Building Community v0.25.0 (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>

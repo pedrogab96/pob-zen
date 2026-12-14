@@ -81,10 +81,18 @@ sealed class PoeAccount(string settingsFile, string tokenFile, string cacheFile)
         throw new PoeException("Esse personagem não está na lista da sua conta. Use \"Buscar lista de novo\" em Importar do PoE.");
     }
 
-    /// <summary>The "character" part of the answer for one character, as JSON text. It is what the engine's importer reads.</summary>
-    public async Task<string> CharacterAsync(string name)
+    /// <summary>
+    /// The "character" part of the answer for one character, as JSON text. It is what the engine's importer reads.
+    /// An import is kept in the file: asking again without <paramref name="fresh"/> gives that copy and does not call the website.
+    /// With <paramref name="fresh"/> (update from the game) the website is asked, after the wait, and the copy is replaced.
+    /// </summary>
+    public async Task<(string Character, DateTimeOffset At, bool FromFile)> CharacterAsync(string name, bool fresh)
     {
         var cache = ReadCache();
+        var kept = cache["kept"] as JsonObject ?? new JsonObject();
+        if (!fresh && kept[name] is JsonObject copy && (string?)copy["character"] is { } text)
+            return (text, copy["at"]!.GetValue<DateTimeOffset>(), true);
+
         var asked = cache["asked"] as JsonObject ?? new JsonObject();
         var last = (DateTimeOffset?)asked[name]?.GetValue<DateTimeOffset>();
         var left = last == null ? TimeSpan.Zero : AskAgainWait - (DateTimeOffset.UtcNow - last.Value);
@@ -92,10 +100,23 @@ sealed class PoeAccount(string settingsFile, string tokenFile, string cacheFile)
 
         var body = await GetAsync("/character/" + Realm + "/" + Uri.EscapeDataString(name));
         var character = JsonNode.Parse(body)?["character"]?.ToJsonString() ?? throw new PoeException("O site não devolveu esse personagem.");
-        asked[name] = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        asked[name] = now;
+        kept[name] = new JsonObject { ["at"] = now, ["character"] = character };
         cache["asked"] = asked;
+        cache["kept"] = kept;
         WriteCache(cache);
-        return character;
+        return (character, now, false);
+    }
+
+    /// <summary>Forgets the sign-in and the character list, so the person can sign in with another account. Copies of imported characters stay.</summary>
+    public void SignOut()
+    {
+        Forget();
+        var cache = ReadCache();
+        cache.Remove("listAt");
+        cache.Remove("characters");
+        WriteCache(cache);
     }
 
     JsonObject ReadCache()

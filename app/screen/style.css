@@ -178,5 +178,15 @@ tr.changed { background: var(--raised); }
 #codeImport h2, #poeImport h2 { font: 20px/1.3 Georgia, serif; color: #e2cca3; margin: 0 0 6px; }
 #codeImport textarea, #poeImport select { width: 100%; margin-top: 10px; font: 12px/1.4 Consolas, monospace; resize: vertical; }
 #poeImport select { font: 14px/1.5 sans-serif; resize: none; }
+.poe-account { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #0003; }
+.poe-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--better); box-shadow: 0 0 6px var(--better); }
+.poe-links { margin-left: auto; display: flex; gap: 14px; }
+button.plain { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+#poeStatus { min-height: 1.4em; margin: 6px 0 0; }
+.poe-league { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--weak); font-size: 12.5px; }
+#poeImport .poe-league select { width: auto; margin: 0; min-width: 220px; }
+#poeImport #poeChars { margin: 8px 0 14px; padding: 4px; }
+#poeChars option { padding: 6px 10px; border-radius: 4px; }
+#poeImport .code-actions { margin-top: 14px; }
 #codeProblem { min-height: 1.4em; margin: 6px 0; }
 .code-actions { display: flex; justify-content: flex-end; gap: 8px; }
