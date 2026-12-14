@@ -16,6 +16,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
-    <Content Include="tela\**;bridge\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="screen\**;bridge\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

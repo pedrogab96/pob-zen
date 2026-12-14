@@ -3,7 +3,7 @@
 -- It only calls engine functions: no damage or defence maths is done here.
 --
 -- Naming rule: the wire names (request names "pedido", reply keys, message keys) stay in Portuguese,
--- because the screen in app/tela depends on them. Everything else is English. Error texts are for the user, in Portuguese.
+-- because the screen in app/screen depends on them. Everything else is English. Error texts are for the user, in Portuguese.
 
 local json = require("dkjson")
 local configVariables = require("Modules.ConfigOptions")

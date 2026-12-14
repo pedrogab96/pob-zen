@@ -51,7 +51,7 @@ sealed class MainWindow : Form
         try
         {
             var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OficinaDeBuilds");
-            await screen.StartAsync(dataFolder, Path.Combine(AppContext.BaseDirectory, "tela"));
+            await screen.StartAsync(dataFolder, Path.Combine(AppContext.BaseDirectory, "screen"));
         }
         catch (WebView2RuntimeNotFoundException)
         {
