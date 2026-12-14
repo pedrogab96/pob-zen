@@ -15,6 +15,7 @@
   <button id="undo" disabled title="Volta à build de antes da última mudança">Desfazer</button>
   <button id="open">Abrir build</button>
   <button id="importCode" title="Cole o código que o Path of Building gera em Export">Importar código</button>
+  <button id="importPoe" title="Traz um personagem da sua conta do jogo">Importar do PoE</button>
   <button id="save" class="strong" disabled>Salvar cópia</button>
 </header>
 <div id="notice" role="alert" hidden><span></span><button id="noticeAction" hidden></button><button id="noticeClose">Fechar</button></div>
@@ -28,6 +29,7 @@
   </ol>
   <button id="open2" class="strong">Escolher arquivo</button>
   <button id="importCode2">Importar código</button>
+  <button id="importPoe2">Importar do PoE</button>
 </main>
 
 <main id="workshop" hidden>
@@ -94,6 +96,12 @@
   <p id="codeProblem" class="worse" role="alert"></p>
   <div class="code-actions"><button id="codeCancel">Cancelar</button><button id="codeGo" class="strong">Importar</button></div>
 </dialog>
+<dialog id="poeImport" aria-labelledby="poeTitle">
+  <h2 id="poeTitle">Importar personagem do Path of Exile 2</h2>
+  <p id="poeStatus" class="hint" role="status"></p>
+  <select id="poeChars" size="8" aria-label="Personagens da conta" hidden></select>
+  <div class="code-actions"><button id="poeClose">Fechar</button><button id="poeSignIn">Entrar e listar personagens</button><button id="poeGo" class="strong" disabled>Importar</button></div>
+</dialog>
 <dialog id="gemPicker" aria-labelledby="gpTitle"></dialog>
 <footer>Contas feitas pelo motor do Path of Building Community v0.25.0 (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>
 <script src="js/texts.js"></script>
@@ -120,6 +128,7 @@
 <script src="js/tree/modes.js"></script>
 <script src="js/tree/tree.js"></script>
 <script src="js/import-code.js"></script>
+<script src="js/import-poe.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

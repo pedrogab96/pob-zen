@@ -349,6 +349,26 @@ function commands.open(p)
 	return r
 end
 
+-- Starts a new build from a character of the game's website (the text is the "character" part of its answer).
+-- The engine's own importer does the work (loadBuildFromJSON). If it fails, the last good build is loaded again.
+function commands.character_import(p)
+	local previousXml, previousName = lastXml, lastName
+	local ok, e = pcall(function()
+		loadBuildFromJSON(p.character)
+		raiseEnginePrompt()
+		if not build.targetVersion then error("O motor não conseguiu montar a build desse personagem.", 0) end
+		recalculate()
+	end)
+	if not ok then
+		if previousXml then loadBuild(previousXml, previousName) end
+		error("Não consegui importar esse personagem. " .. tostring(e), 0)
+	end
+	lastName = p.name
+	local r = state()
+	r.lostPassives = lostPassives(r.xml)
+	return r
+end
+
 -- newItem = pasted item; without newItem = edit of the item already in the slot
 function commands.item_text(p)
 	local tab, s = build.itemsTab, itemSlot(p.slot)

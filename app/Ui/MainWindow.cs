@@ -3,6 +3,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Oficina.Build;
 using Oficina.Engine;
+using Oficina.Poe;
 
 namespace Oficina.Ui;
 
@@ -20,6 +21,7 @@ sealed class MainWindow : Form
     readonly BuildSession session = new();
     readonly MessageRouter router = new();
     readonly Dialogs dialogs;
+    readonly PoeAccount poe;
     readonly string? initialFile;
 
     public MainWindow(IEngine engine, BuildFiles files, string? initialFile)
@@ -29,6 +31,7 @@ sealed class MainWindow : Form
         this.initialFile = initialFile;
         screen = new WebScreen(view);
         dialogs = new Dialogs(this);
+        poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"));
 
         Text = AppInfo.Title;
         ClientSize = new Size(1360, 860);
@@ -47,12 +50,13 @@ sealed class MainWindow : Form
         FormClosed += (_, _) => engine.Stop();
     }
 
+    static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OficinaDeBuilds");
+
     async Task Prepare()
     {
         try
         {
-            var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OficinaDeBuilds");
-            await screen.StartAsync(dataFolder, Path.Combine(AppContext.BaseDirectory, "screen"));
+            await screen.StartAsync(DataFolder, Path.Combine(AppContext.BaseDirectory, "screen"));
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -72,6 +76,12 @@ sealed class MainWindow : Form
         router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });
         router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
         router.On("open", _ => BeginInvoke(new Action(ChooseAndOpenBuild)));
+        router.On("poeCharacters", m => _ = AskPoe(async () => new JsonObject { ["type"] = "poeCharacters", ["characters"] = await poe.ListCharactersAsync() }));
+        router.On("poeCharacter", m =>
+        {
+            var name = (string)m["name"]!;
+            _ = AskPoe(async () => new JsonObject { ["type"] = "poeCharacter", ["name"] = name, ["character"] = await poe.CharacterAsync(name) });
+        });
         router.On("save", m => BeginInvoke(new Action(() => SaveCopy((string)m["name"]!, (string)m["xml"]!))));
     }
 
@@ -120,6 +130,21 @@ sealed class MainWindow : Form
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             ReportError("Não consegui salvar. " + e.Message);
+        }
+    }
+
+    /// <summary>Runs one request to the game's website and sends the answer to the screen. A failure goes to the screen as text.</summary>
+    async Task AskPoe(Func<Task<JsonObject>> request)
+    {
+        try { PostToScreen(await request()); }
+        catch (PoeException e) { PostToScreen(new JsonObject { ["type"] = "poeError", ["text"] = e.Message }); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            PostToScreen(new JsonObject { ["type"] = "poeError", ["text"] = "Não consegui falar com o site do jogo. Veja a internet e tente de novo." });
+        }
+        catch (Exception e)
+        {
+            PostToScreen(new JsonObject { ["type"] = "poeError", ["text"] = "Algo deu errado ao falar com o site do jogo: " + e.GetType().Name + ": " + e.Message });
         }
     }
 

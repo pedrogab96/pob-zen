@@ -64,6 +64,7 @@ const App = (() => {
     Host.on('error', m => Dom.notice(m.text, true));
     wireButtons();
     ImportCode.init();
+    ImportPoe.init();
     Host.send('screenReady'); // the app starts the engine when it gets this
   }
 
