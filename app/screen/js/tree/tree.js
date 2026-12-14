@@ -176,7 +176,7 @@ const Tree = (() => {
   canvas.addEventListener('pointerup', ev => {
     const moved = drag?.moved;
     drag = null;
-    if (!moved) TreeDetails.show(nodeAt(ev.offsetX, ev.offsetY));
+    if (!moved && ev.button === 0) TreeDetails.click(nodeAt(ev.offsetX, ev.offsetY));
   });
   canvas.addEventListener('pointercancel', () => { drag = null; });
   canvas.addEventListener('pointerleave', () => { if (!drag) hideCard(); });

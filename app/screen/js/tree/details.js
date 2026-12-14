@@ -59,5 +59,14 @@ const TreeDetails = (() => {
     return [];
   }
 
-  return { show };
+  // A click on the map does what PoB's click does: it allocates the passive (and the path to it), or removes one the build has.
+  // An attribute passive has to be told which attribute it gives, so its card stays open with the choice.
+  function click(n) {
+    show(n);
+    if (!n || n.type === 'ClassStart' || n.type === 'AscendClassStart') return;
+    if (n.allocated) Build.change(T.removed(n.name), 'passive_remove', { id: n.id, mode: state.mode });
+    else if (n.cost !== undefined && !n.attribute) Build.change(r => T.allocated(n.name, r.added), 'passive_allocate', { id: n.id, mode: state.mode });
+  }
+
+  return { show, click };
 })();

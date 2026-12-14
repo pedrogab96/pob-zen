@@ -76,6 +76,13 @@ try {
   assert.equal((await request('passive_info', { id: generic.id })).name, 'Attribute');
   const socket = tree.nodes.find(n => n.type === 'Socket' && n.allocated);
   assert((await request('passive_info', { id: socket.id })).lines.length > 0, 'the jewel socket card has lines');
+  // Attribute passives only on the way keep the last attribute used, with no question asked (PoB's click).
+  const behind = tree.nodes.filter(n => !n.allocated && n.type === 'Notable' && n.cost > 1 && n.cost < 5);
+  let viaAttribute;
+  for (const n of behind) { if ((await request('passive_info', { id: n.id })).attributes) { viaAttribute = n; break; } }
+  assert(viaAttribute);
+  const walked = await request('passive_allocate', { id: viaAttribute.id });
+  assert(walked.points[0][0] > base.points[0][0]);
   console.log('weapon-sets-tests: ok');
 } finally {
   python.kill();

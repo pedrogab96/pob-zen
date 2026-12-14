@@ -69,7 +69,7 @@ const TREE_TEXTS = {
   canvasLabel: 'Mapa da árvore de passivas. Setas movem, + e - dão zoom, clique numa passiva para ver o nome.',
   loading: 'Desenhando a árvore...',
   summary: (drawn, total, allocated, version) => `${drawn} passivas desenhadas de ${total}. Na sua build: ${allocated}. Árvore ${version}.`,
-  hint: 'Clique numa passiva para ver o nome e o custo. Passe o mouse para ver o efeito.',
+  hint: 'Clique numa passiva para alocar o caminho até ela. Clique numa que já é sua para remover. Passe o mouse para ver o efeito.',
   noName: 'Sem nome', type: 'Tipo', inBuild: 'Na sua build', yes: 'sim', no: 'não', cost: 'Custo', ascendancy: 'Ascendência',
   costNone: 'sem caminho até a sua build', costDone: 'já na sua build',
   points: n => `${n} ${n === 1 ? 'ponto' : 'pontos'}`,

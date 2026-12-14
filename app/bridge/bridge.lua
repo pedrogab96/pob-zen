@@ -566,7 +566,7 @@ function commands.tree()
 	for _ in pairs(build.spec.allocNodes) do allocatedTotal = allocatedTotal + 1 end
 	for id, n in pairs(nodes) do
 		if n.x then
-			outNodes[#outNodes + 1] = { id = id, name = n.dn, type = n.type, icon = n.icon, x = n.x, y = n.y, allocated = n.alloc == true, ascendancy = n.ascendancyName, weaponSet = n.alloc and n.allocMode ~= 0 and n.allocMode or nil,
+			outNodes[#outNodes + 1] = { id = id, name = n.dn, type = n.type, icon = n.icon, x = n.x, y = n.y, allocated = n.alloc == true, ascendancy = n.ascendancyName, weaponSet = n.alloc and n.allocMode ~= 0 and n.allocMode or nil, attribute = n.isAttribute or nil,
 				cost = n.alloc and 0 or n.path and #pathNodes(n) or nil,
 				hidden = not build.treeTab.viewer:checkUnlockConstraints(build, n) or nil,
 				group = n.group and { x = n.group.x, y = n.group.y } or nil, orbit = n.group and n.o or nil,
@@ -889,14 +889,17 @@ function commands.passive_allocate(p)
 	if why then error(why, 0) end
 	local newNodes = pathNodes(n)
 	if #newNodes == 0 then error("Não há caminho até esta passiva.", 0) end
-	for _, c in ipairs(newNodes) do
-		if c.isAttribute then
-			local index = type(p.attribute) == "string" and spec:IsUnlockedAttributeForNodeId(c.id, p.attribute) and spec:GetAttributeIndexForNodeId(c.id, p.attribute) or 0
-			if index == 0 then error("Escolha o atributo desta passiva.", 0) end
-			spec.attributeIndex = index
-			if c == n then spec:SwitchAttributeNode(n.id, index) end
-			break
-		end
+	-- An attribute passive needs its attribute chosen. Attribute passives only on the way keep the last attribute used (PoB's default,
+	-- Strength at first) unless the screen sends one.
+	local attributeNode = n.isAttribute and n
+	for _, c in ipairs(attributeNode and {} or newNodes) do
+		if c.isAttribute then attributeNode = c break end
+	end
+	if attributeNode and (p.attribute ~= nil or attributeNode == n) then
+		local index = type(p.attribute) == "string" and spec:IsUnlockedAttributeForNodeId(attributeNode.id, p.attribute) and spec:GetAttributeIndexForNodeId(attributeNode.id, p.attribute) or 0
+		if index == 0 then error("Escolha o atributo desta passiva.", 0) end
+		spec.attributeIndex = index
+		if attributeNode == n then spec:SwitchAttributeNode(n.id, index) end
 	end
 	spec:AllocNode(n)
 	if not n.alloc then spec.hashOverrides[n.id] = nil end
