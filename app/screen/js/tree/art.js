@@ -24,6 +24,9 @@ const TreeArt = (() => {
     });
   }
 
+  // The sheet names its icons "kind:Art/.../Name.dds"; tree 1.0 writes the same icons as ".png". The key ignores the extension and the case.
+  const iconKey = (kind, path) => kind + ':' + path.replace(/\.(png|dds)$/i, '').toLowerCase();
+
   async function readIndex(file) {
     const r = await fetch(BASE + file);
     if (!r.ok) throw new Error('Índice da árvore não carregou: ' + file);
@@ -48,7 +51,10 @@ const TreeArt = (() => {
         readIndex('skills.json'), readIndex('frame.json'),
         load('skills.webp'), load('frame.webp'), load('ring-static.webp'), load('ring-active.webp'),
       ]);
-      index.skills = skillsIndex;
+      index.skills = Object.fromEntries(Object.entries(skillsIndex).map(([key, sprite]) => {
+        const colon = key.indexOf(':');
+        return [iconKey(key.slice(0, colon), key.slice(colon + 1)), sprite];
+      }));
       index.frame = frameIndex;
       art.skills = skills;
       art.gray = grayCopy(skills);
@@ -69,7 +75,7 @@ const TreeArt = (() => {
     const kinds = [STYLE.iconKind[n.type], ...STYLE.fallbackKinds].filter(Boolean);
     let rect = null;
     for (const kind of kinds) {
-      const sprite = index.skills[kind + ':' + n.icon];
+      const sprite = index.skills[iconKey(kind, n.icon)];
       if (sprite) { rect = sprite.frame; break; }
     }
     iconCache.set(key, rect);

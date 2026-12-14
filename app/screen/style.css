@@ -173,3 +173,9 @@ tr.changed { background: var(--raised); }
 #treeDetail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0; }
 #treeDetail dt { color: var(--weak); }
 #treeDetail dd { margin: 0; }
+#codeImport { width: min(640px, calc(100vw - 32px)); padding: 18px 20px; color: var(--text); border: 3px double #655338; background: linear-gradient(120deg, #2a2922, #141715 75%); box-shadow: 0 20px 60px #000b; }
+#codeImport::backdrop { background: #04050acc; }
+#codeImport h2 { font: 20px/1.3 Georgia, serif; color: #e2cca3; margin: 0 0 6px; }
+#codeImport textarea { width: 100%; margin-top: 10px; font: 12px/1.4 Consolas, monospace; resize: vertical; }
+#codeProblem { min-height: 1.4em; margin: 6px 0; }
+.code-actions { display: flex; justify-content: flex-end; gap: 8px; }

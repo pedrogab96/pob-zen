@@ -63,6 +63,7 @@ const App = (() => {
     Host.on('saved', m => Build.savedOk(m));
     Host.on('error', m => Dom.notice(m.text, true));
     wireButtons();
+    ImportCode.init();
     Host.send('screenReady'); // the app starts the engine when it gets this
   }
 
