@@ -34,7 +34,6 @@ const Build = (() => {
     State.restarting = true;
     Host.send('restartEngine');
     try {
-      await TreeArt.sendSizes(); // the new engine does not have the tree image sizes
       if (State.current) await Engine.request('open', { xml: State.current.xml, name: State.current.name });
       Dom.notice(reason + (State.current ? ' Liguei de novo e reabri sua build como estava. Se você tinha acabado de pedir algo, peça de novo.' : ' Liguei de novo. Tente abrir a build outra vez.'), true);
     } catch {

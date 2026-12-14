@@ -1,6 +1,7 @@
 'use strict';
 // Tree part 6: the piece the app uses. Joins model, images, view, drawing, cards and search,
 // and answers the mouse, the keyboard, the search box and the zoom buttons. The app (app.js) asks for the tree and changes the build.
+// The drawing is local (canvas). The engine is asked only for the tree of the build, the search (the ids that match) and the lines of a node's tooltip.
 const Tree = (() => {
   const { state } = TreeModel;
   const T = TREE_TEXTS;
@@ -10,76 +11,31 @@ const Tree = (() => {
   const searchCount = Dom.byId('treeSearchCount');
   const hoverCard = Dom.byId('treeHover');
   let drag = null, wheelAcc = 0, pointer = { x: 0, y: 0 };
-  let flying = false, queued = false, stillTimer = 0, searchTimer = 0;
-  const STILL_MS = 180;   // the engine is only asked after the view has stayed still this long
+  let searchTimer = 0, searchSeq = 0;
   const SEARCH_MS = 250;  // the search runs after the person stops typing this long
   const infoCache = new Map();  // node id -> the engine's details (tooltip lines, path)
-  const MARGIN = 1;             // the engine draws exactly the window (a bigger margin costs more and changes little on screen)
-  let drawn = null;             // the view the drawing on the canvas was made for: { level, x, y }
 
-  // Asks the engine for the drawing of the current view. Only one request at a time: if the view changes while waiting,
-  // it asks again with the newest view (the last request is the one that counts).
-  function requestDrawing() {
-    const { width, height } = TreeViewport.size();
-    if (!state.loaded || !width || !height) return;
-    if (flying) { queued = true; return; }
-    flying = true;
-    const request = { ...TreeViewport.request(), margin: MARGIN };
-    Engine.request('tree_draw', request, { quiet: true }).then(
-      r => { TreeCanvas.set(r, request).then(() => { drawn = request; }); },
-      e => { if (e.message) error(e.message); },
-    ).finally(() => {
-      flying = false;
-      if (queued) { queued = false; requestDrawing(); }
-    });
-  }
-
-  // True while the drawing on the canvas still covers the window at the same whole level and window size: then no new drawing is needed.
-  function covered() {
-    if (!drawn) return false;
-    const { width, height } = TreeViewport.size();
-    const v = TreeViewport.view();
-    return drawn.width === width && drawn.height === height
-      && Math.round(v.level) === drawn.level
-      && Math.abs(v.x - drawn.x) <= (MARGIN - 1) * width / 2
-      && Math.abs(v.y - drawn.y) <= (MARGIN - 1) * height / 2;
-  }
-
-  // Opening the tab or a size change: the drawing is asked only if it is not on the canvas already; otherwise the canvas redraws its list.
-  function ensureDrawing() {
-    if (covered()) TreeCanvas.requestDraw(); else requestDrawing();
-  }
-
-  // The view changes (zoom or drag): the canvas adjusts at once. The engine is asked only when the view leaves the drawn area,
-  // and then after the view stops. Stopping alone never asks the engine again.
-  function changed() {
-    TreeCanvas.requestDraw();
-    clearTimeout(stillTimer);
-    if (!covered()) stillTimer = setTimeout(requestDrawing, STILL_MS);
-  }
-
-  function zoomBy(delta, px, py) {
-    TreeViewport.zoom(delta, px, py);
-    changed();
-  }
-
-  function fitAll() {
-    TreeViewport.reset();
-    changed();
-  }
-
-  // ---- search: PoB highlights the matches in its own drawing, so the search only sets the text and asks for a new drawing ----
+  // Asks the engine which nodes match the text, and highlights them. An empty text clears the highlight.
   async function search(text) {
     state.searchText = text.trim();
+    const seq = ++searchSeq;
+    if (!state.searchText) {
+      state.searchIds = null;
+      searchCount.textContent = '';
+      TreeCanvas.requestDraw();
+      return;
+    }
     if (!state.loaded) return;
     try {
       const r = await Engine.request('tree_search', { text: state.searchText }, { quiet: true });
-      searchCount.textContent = state.searchText ? T.searchCount(r.total) : '';
+      if (seq !== searchSeq) return;   // a newer text was typed meanwhile
+      state.searchIds = new Set(r.ids);
+      searchCount.textContent = T.searchCount(r.total);
     } catch (e) {
       if (e.message) searchCount.textContent = e.message;
       return;
     }
-    requestDrawing();
+    TreeCanvas.requestDraw();
   }
 
   // ---- hover card: the name and status come from the node at once; the lines of PoB's tooltip come from the engine ----
@@ -114,15 +70,21 @@ const Tree = (() => {
   }
 
   function hideCard() {
-    if (state.hovered) { state.hovered = null; TreeCanvas.requestDraw(); }
+    if (state.hovered) { state.hovered = null; state.preview = null; TreeCanvas.requestDraw(); }
     hoverCard.hidden = true;
+  }
+
+  // The hover colours PoB draws: green for the path to an unallocated node, red for the nodes an allocated one holds up.
+  function setPreview(n, info) {
+    state.preview = n && info ? { id: n.id, green: new Set(info.pathIds ?? []), red: new Set(info.dependIds ?? []) } : null;
+    TreeCanvas.requestDraw();
   }
 
   async function fetchInfo(n) {
     try {
       const info = await Engine.request('passive_info', { id: n.id }, { quiet: true });
       infoCache.set(n.id, info);
-      if (state.hovered === n) showCard(n);
+      if (state.hovered === n) { showCard(n); setPreview(n, info); }
     } catch {
       // keeps the short card: the engine did not give the lines
     }
@@ -133,21 +95,26 @@ const Tree = (() => {
     const n = nodeAt(px, py);
     if (n === state.hovered) { if (n) placeCard(); return; }
     state.hovered = n;
+    state.preview = null;
     TreeCanvas.requestDraw();
     if (!n) { hoverCard.hidden = true; return; }
     showCard(n);
-    if (!infoCache.has(n.id)) fetchInfo(n);
+    if (infoCache.has(n.id)) setPreview(n, infoCache.get(n.id));
+    else fetchInfo(n);
   }
 
   // Draws the tree the engine sent for the build.
   function show(response) {
+    const before = state.version;
     TreeModel.load(response);
+    if (state.version !== before) TreeViewport.refit();
     infoCache.clear();
+    state.preview = null;
     hoverCard.hidden = true;
     summary.classList.remove('worse');
     summary.textContent = T.summary(state.nodes.length.toLocaleString('pt-BR'), state.totalNodes.toLocaleString('pt-BR'), state.allocated, state.version.replace('_', ','));
     TreeDetails.show(state.selected);
-    if (state.searchText) search(state.searchText); else requestDrawing();
+    if (state.searchText) search(state.searchText); else TreeCanvas.requestDraw();
   }
 
   function loading() {
@@ -159,10 +126,10 @@ const Tree = (() => {
     summary.textContent = text;
   }
 
-  // Called when the tab appears: the screen has a size now and the drawing can be asked.
+  // Called when the tab appears: the screen has a size now, so the drawing can be made.
   function appear() {
     TreeCanvas.measure();
-    ensureDrawing();
+    TreeCanvas.requestDraw();
   }
 
   // The node nearest the click, within 8 pixels, at the position it has on the screen now.
@@ -170,11 +137,23 @@ const Tree = (() => {
     let best = null, smallest = 8;
     for (const n of state.nodes) {
       const p = TreeCanvas.screenOf(n);
-      if (!p) return null;
       const d = Math.hypot(p.x - px, p.y - py);
       if (d < smallest) { smallest = d; best = n; }
     }
     return best;
+  }
+
+  // The view changes (zoom, drag or keys): the canvas draws it at once; there is no engine call.
+  function changed() { TreeCanvas.requestDraw(); }
+
+  function zoomBy(factor, px, py) {
+    TreeViewport.zoom(factor, px, py);
+    changed();
+  }
+
+  function fitAll() {
+    TreeViewport.refit();
+    changed();
   }
 
   // ---- mouse ----
@@ -201,10 +180,10 @@ const Tree = (() => {
   canvas.addEventListener('pointerleave', () => { if (!drag) hideCard(); });
   canvas.addEventListener('wheel', ev => {
     ev.preventDefault();
-    // A trackpad sends many small moves: they add up until they pass a limit, and only then the level changes.
+    // A trackpad sends many small moves: they add up until they pass a limit, and only then the zoom changes.
     wheelAcc += ev.deltaY;
     if (Math.abs(wheelAcc) < 40) return;
-    const direction = wheelAcc < 0 ? 1 : -1;
+    const direction = wheelAcc < 0 ? 1.15 : 1 / 1.15;
     wheelAcc = 0;
     zoomBy(direction, ev.offsetX, ev.offsetY);
   }, { passive: false });
@@ -214,8 +193,8 @@ const Tree = (() => {
     const step = 40;
     const arrows = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
     if (arrows[ev.key]) TreeViewport.pan(arrows[ev.key][0], arrows[ev.key][1]);
-    else if (ev.key === '+' || ev.key === '=') zoomBy(1);
-    else if (ev.key === '-') zoomBy(-1);
+    else if (ev.key === '+' || ev.key === '=') zoomBy(1.15);
+    else if (ev.key === '-') zoomBy(1 / 1.15);
     else if (ev.key === '0') fitAll();
     else return;
     ev.preventDefault();
@@ -232,13 +211,13 @@ const Tree = (() => {
     searchBox.value = '';
     search('');
   };
-  Dom.byId('treeIn').onclick = () => zoomBy(1);
-  Dom.byId('treeOut').onclick = () => zoomBy(-1);
+  Dom.byId('treeIn').onclick = () => zoomBy(1.15);
+  Dom.byId('treeOut').onclick = () => zoomBy(1 / 1.15);
   Dom.byId('treeFit').onclick = fitAll;
+  // The canvas shrinks when the detail box under it grows. Draw at once, so no blank frame is painted (that was the blink).
   new ResizeObserver(() => {
     TreeCanvas.measure();
-    ensureDrawing();
-    TreeCanvas.requestDraw();
+    TreeCanvas.drawNow();
   }).observe(canvas);
 
   // Texts of the tree screen come from texts.js (TREE_TEXTS), not from the HTML.

@@ -34,9 +34,10 @@ check('custo anunciado = pontos usados', found.cost === steps.passive.added && s
 const tree = await engine.request('tree');
 const inBuild = new Set(steps.passive.xml.match(/<Spec\s[^>]*? nodes="([^"]*)"/)[1].split(',').map(Number));
 const allocated = tree.nodes.filter(n => n.allocated), nodeById = new Map(tree.nodes.map(n => [n.id, n]));
-const linkPairs = new Set(tree.links.map(p => [...p].sort((a, b) => a - b).join()));
+// Each link is [id, otherId, arc]; the arc (or nothing) is extra data, so only the two ids are compared here.
+const linkPairs = new Set(tree.links.map(([a, b]) => [a, b].sort((x, y) => x - y).join()));
 check('árvore: posição, alocadas e ligações', nodeById.size === 4914 && tree.total.nodes === 4914 && tree.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y))
-  && allocated.length === inBuild.size && allocated.every(n => inBuild.has(n.id)) && linkPairs.size === tree.links.length && tree.links.flat().every(id => nodeById.has(id))
+  && allocated.length === inBuild.size && allocated.every(n => inBuild.has(n.id)) && linkPairs.size === tree.links.length && tree.links.every(([a, b]) => nodeById.has(a) && nodeById.has(b))
   && tree.roots.every(c => nodeById.get(c.id)?.type === 'ClassStart'), `${tree.total.nodes} nós, ${tree.total.links} ligações, ${allocated.length} alocadas`);
 const nearNodes = tree.nodes.filter(n => n.cost > 0 && !n.ascendancy && n.cost < 6).slice(0, 5), costs = [];
 for (const n of nearNodes) costs.push((await engine.request('passive_search', { text: n.name })).list.find(x => x.id === n.id)?.cost);

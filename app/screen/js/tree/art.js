@@ -1,51 +1,117 @@
 'use strict';
-// Tree part 2: the images. They are the same textures PoB uses, converted to PNG (tools/convert-tree.py).
+// Tree part 2: the images. All of them come from the poe2-toolkit, converted to WebP in tree/toolkit (tools/convert-toolkit-tree.py):
+// the passive icons (one sheet, with an index), the node frames (one sheet, with an index), the class portraits and the rings.
 // Each image that arrives asks for a new drawing. Nothing here draws on the screen.
 const TreeArt = (() => {
-  const images = new Map();   // "version/PoB file name" -> Image
+  const BASE = 'tree/toolkit/';
+  const art = {
+    skills: null,   // icons, in colour
+    gray: null,     // the same icons, dimmed: the nodes the build does not have
+    frame: null,    // node frames
+    ring: { base: null, active: null },
+  };
+  const index = { skills: {}, frame: {} };   // sprite name -> {frame: {x, y, w, h}}
+  const iconCache = new Map();               // type + icon path -> rectangle in the sheet (or null)
+  const portraits = new Map();               // class name -> image (or null while loading / missing)
   let redraw = () => {};
 
-  function init(onImage) { redraw = onImage; }
-
-  // The image of one texture. If it has not arrived yet, returns the empty image and draws again when it loads.
-  function image(key) {
-    let img = images.get(key);
-    if (!img) {
-      const [, , file] = TREE_IMAGE_SIZES[key] ?? [];
-      img = new Image();
-      img.onload = redraw;
-      img.onerror = () => console.warn('Imagem da árvore não carregou:', key);
-      if (file) img.src = 'tree/pob/' + key.split('/')[0] + '/' + file;
-      images.set(key, img);
-    }
-    return img;
-  }
-
-  // Resolves when the image of this texture has arrived (or failed), so a drawing can wait for all its images.
-  function settled(key) {
-    const img = image(key);
-    if (img.complete && img.naturalWidth) return Promise.resolve();
-    if (!img.src) return Promise.resolve(); // no file for this texture: nothing to wait for, so the drawing is not stuck
-    return new Promise(done => {
-      img.addEventListener('load', done, { once: true });
-      img.addEventListener('error', done, { once: true });
+  function load(file) {
+    return new Promise((ok, fail) => {
+      const img = new Image();
+      img.onload = () => { redraw(); ok(img); };
+      img.onerror = () => fail(new Error('Imagem da árvore não carregou: ' + file));
+      img.src = BASE + file;
     });
   }
 
-  // Sends every image size to the engine. It must arrive before a build is opened: PoB reads the size when it loads the tree.
-  // quiet: background prep. Without it, the build opened right after was dropped (engine "busy").
-  function sendSizes() { return Engine.request('tree_images', { sizes: TREE_IMAGE_SIZES }, { quiet: true }); }
-
-  // Starts loading the images the first view of the tree needs (tree/pob/preload.js), in small batches so the window stays responsive.
-  // Called when the app opens, so the tree tab does not wait for them the first time.
-  function preload() {
-    const list = (window.TREE_PRELOAD || []).slice();
-    const step = () => {
-      for (let i = 0; i < 8 && list.length; i++) image(list.shift());
-      if (list.length) setTimeout(step, 0);
-    };
-    step();
+  async function readIndex(file) {
+    const r = await fetch(BASE + file);
+    if (!r.ok) throw new Error('Índice da árvore não carregou: ' + file);
+    return (await r.json()).frames;
   }
 
-  return { init, image, settled, sendSizes, preload };
+  // A copy of the icon sheet, darker and in grey: the nodes the build does not have use it.
+  function grayCopy(img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.filter = 'grayscale(1) brightness(0.6)';
+    g.drawImage(img, 0, 0);
+    return c;
+  }
+
+  async function init(onImage) {
+    redraw = onImage;
+    try {
+      const [skillsIndex, frameIndex, skills, frame, ringBase, ringActive] = await Promise.all([
+        readIndex('skills.json'), readIndex('frame.json'),
+        load('skills.webp'), load('frame.webp'), load('ring-static.webp'), load('ring-active.webp'),
+      ]);
+      index.skills = skillsIndex;
+      index.frame = frameIndex;
+      art.skills = skills;
+      art.gray = grayCopy(skills);
+      art.frame = frame;
+      art.ring = { base: ringBase, active: ringActive };
+      redraw();
+    } catch (e) {
+      console.warn(e.message);
+    }
+  }
+
+  // The rectangle of a node's icon in the sheet. Each node type looks first in its own kind of icon; the others are the fallback.
+  function icon(n) {
+    if (!n.icon) return null;
+    const key = n.type + ' ' + n.icon;
+    if (iconCache.has(key)) return iconCache.get(key);
+    const { STYLE } = TreeModel;
+    const kinds = [STYLE.iconKind[n.type], ...STYLE.fallbackKinds].filter(Boolean);
+    let rect = null;
+    for (const kind of kinds) {
+      const sprite = index.skills[kind + ':' + n.icon];
+      if (sprite) { rect = sprite.frame; break; }
+    }
+    iconCache.set(key, rect);
+    return rect;
+  }
+
+  // The rectangle of a node frame in its sheet, by the name the engine gives (for example "NotableFrameAllocated").
+  function frame(name) {
+    const sprite = name && index.frame[name];
+    return sprite ? sprite.frame : null;
+  }
+
+  // Art of a class ('portrait') or an ascendancy ('ascendancy'), loaded the first time it is asked for. Null until it has loaded, and for names with no file.
+  function artOf(kind, name) {
+    if (!name) return null;
+    const key = kind + ':' + name;
+    if (!portraits.has(key)) {
+      portraits.set(key, null);
+      const file = kind + '-' + name.toLowerCase().replace(/ /g, '-') + '.webp';
+      load(file).then(img => portraits.set(key, img), () => {});
+    }
+    return portraits.get(key);
+  }
+
+  // The same art at half brightness, as PoB draws the ascendancies that are not the build's.
+  const dimmedCache = new WeakMap();
+  function dimmed(img) {
+    if (!dimmedCache.has(img)) {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d');
+      g.filter = 'brightness(0.5)';
+      g.drawImage(img, 0, 0);
+      dimmedCache.set(img, c);
+    }
+    return dimmedCache.get(img);
+  }
+
+  return {
+    init, icon, frame, art: artOf, dimmed,
+    sheets: () => art,
+    ready: () => !!art.skills,
+  };
 })();
