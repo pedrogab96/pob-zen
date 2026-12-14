@@ -63,6 +63,7 @@ const App = (() => {
     // After screenReady, so the engine already exists (before, the request was lost and the buttons stayed locked).
     // If the engine restarted before answering (failAll, no text), Build.crashed already sends the sizes again: no notice here.
     TreeArt.sendSizes().catch(e => { if (e.message) Dom.notice('Não consegui preparar as imagens da árvore. A aba Árvore pode ficar vazia.', true); });
+    TreeArt.preload(); // the tree images of the first view load now, not when the tab opens
   }
 
   start();

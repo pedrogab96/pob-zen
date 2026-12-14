@@ -374,6 +374,13 @@ function handleMT:IsLoading() return false end
 function handleMT:SetLoadingPriority() end
 function handleMT:Unload() end
 NewImageHandle = function() return setmetatable({}, handleMT) end
+-- The engine loads the latest tree at startup, before the handles above exist, and it reads image sizes when it loads.
+-- So the tree cache is emptied and the latest tree is loaded again: now, and when the sizes arrive (tree_images).
+local function reloadLatestTree()
+	main.tree = {}
+	main:LoadTree(latestTreeVersion)
+end
+reloadLatestTree()
 
 -- Numbers to two decimals (or four for texture coordinates) to keep the answer small. inf and nan become 0.
 local function round(v, places)
@@ -476,7 +483,7 @@ end
 local function drawAt(p)
 	local viewer = build.treeTab.viewer
 	local zoomLevel, zoom, zoomX, zoomY = viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY
-	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = p.level, 1.2 ^ p.level, p.x, p.y
+	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = p.level, 1.2 ^ p.level * (p.zoomFix or 1), p.x, p.y
 	lastViewport = { x = 0, y = 0, width = p.width, height = p.height }
 	local ok, ops, files = pcall(recordTreeDraw, viewer, lastViewport)
 	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = zoomLevel, zoom, zoomX, zoomY
@@ -489,14 +496,21 @@ function commands.tree_images(p)
 	imageSizes = {}
 	local total = 0
 	for key, s in pairs(p.sizes or {}) do imageSizes[key] = { s[1], s[2] }; total = total + 1 end
+	reloadLatestTree() -- its sprite coordinates were computed from the sizes it had at startup
 	return { total = total }
 end
 
 -- The tree as PoB draws it at this zoom level (level) and offset (x, y). Highlighted search matches are drawn too.
+-- p.margin (optional, default 1): the drawing covers margin times the window, so small moves of the view need no new drawing.
+-- The scale (k) still comes from the window size, so the drawing keeps the same zoom.
 function commands.tree_draw(p)
-	local ops, files, viewer = drawAt(p)
-	local k = math.min(p.width, p.height) / build.spec.tree.size * viewer.zoom
-	return { ops = ops, files = files, view = { k = round(k, 6), x = round(viewer.zoomX + p.width / 2), y = round(viewer.zoomY + p.height / 2) }, total = #ops }
+	local margin = p.margin or 1
+	local bigWidth, bigHeight = p.width * margin, p.height * margin
+	-- PoB scales the tree by the smaller side of the viewport. The zoom is corrected so the big drawing has the window's scale.
+	local zoomFix = math.min(p.width, p.height) / math.min(bigWidth, bigHeight)
+	local ops, files = drawAt({ level = p.level, x = p.x, y = p.y, width = bigWidth, height = bigHeight, zoomFix = zoomFix })
+	local k = math.min(p.width, p.height) / build.spec.tree.size * 1.2 ^ p.level
+	return { ops = ops, files = files, view = { k = round(k, 6), x = round(p.x + bigWidth / 2), y = round(p.y + bigHeight / 2) }, total = #ops }
 end
 
 ---------------------------------------------------------------------------

@@ -1,15 +1,20 @@
 'use strict';
-// Tree part 4: repeats on the canvas the drawing list PoB made (the tree_draw command), in the same order.
-// Images, textured quads and rectangles; the tree's text is not included. The ring of the clicked node and of the hovered node is drawn here, in screen pixels.
-// While the engine has not sent the drawing of the new view, the old list is adjusted to the current view (zoom and drag stay smooth).
+// Tree part 4: shows the drawing list PoB made (the tree_draw command), in the same order.
+// Each drawing is painted once onto its own picture; each frame only copies that picture with the current view.
+// The ring of the clicked node and of the hovered node is drawn here, in screen pixels.
+// While the engine has not sent the drawing of the new view, the old picture is scaled to the current view (zoom and drag stay smooth).
 const TreeCanvas = (() => {
   const canvas = Dom.byId('treeCanvas');
-  const ctx = canvas.getContext('2d');
+  const mainCtx = canvas.getContext('2d');
+  let ctx = mainCtx;           // where the drawing functions paint: the canvas, or a picture while one is being made
   const { state } = TreeModel;
   let dpr = 1, frame = 0;
-  let ops = [], files = [];
-  let base = null;             // { level, view: {k,x,y} } from the last drawing the engine returned
+  let files = [];              // texture names of the list being painted (the engine's file numbers index them)
+  let current = null;          // { picture, base: { level, view: {k,x,y} }, area: { w, h } } on the canvas now
   const tinted = new Map();    // file + colour -> tinted texture
+  const FADE_MS = 200;         // the old drawing fades out over the new one, so the change does not blink
+  let previous = null;         // the drawing before the current one, while it fades out
+  let fadeStart = 0;
 
   // Asks for a drawing only once per frame.
   function requestDraw() { if (!frame) frame = requestAnimationFrame(draw); }
@@ -23,21 +28,18 @@ const TreeCanvas = (() => {
     canvas.height = Math.round(r.height * dpr);
   }
 
-  // The new list the engine sent, and the request that made it.
-  function set(r, request) { ops = r.ops; files = r.files; base = { level: request.level, view: r.view }; requestDraw(); }
-
-  // How the current view compares with the drawing's: scale f and offset (tx, ty), in screen pixels.
+  // How the current view compares with a drawing's base: scale f and offset (tx, ty), in screen pixels.
   // With the same view, f is 1 and the offset is zero.
-  function mapping() {
+  function mapping(b = current.base) {
     const p = TreeViewport.view(), { width: W, height: H } = TreeViewport.size();
-    const f = 1.2 ** (p.level - base.level);
-    return { f, tx: p.x + W / 2 - f * base.view.x, ty: p.y + H / 2 - f * base.view.y };
+    const f = 1.2 ** (p.level - b.level);
+    return { f, tx: p.x + W / 2 - f * b.view.x, ty: p.y + H / 2 - f * b.view.y };
   }
 
   // Where a node appears on the screen now (used by the click and the hover).
   function screenOf(n) {
-    if (!base) return null;
-    const { f, tx, ty } = mapping(), { k, x, y } = base.view;
+    if (!current) return null;
+    const { f, tx, ty } = mapping(), { k, x, y } = current.base.view;
     return { x: f * (n.x * k + x) + tx, y: f * (n.y * k + y) + ty };
   }
 
@@ -91,8 +93,7 @@ const TreeCanvas = (() => {
   function drawImage(o) {
     const key = files[o.file - 1];
     const img0 = TreeArt.image(key);
-    // complete: naturalWidth has a value before the image is ready; drawing at that moment paints nothing,
-    // and the tinted texture was kept as opaque grey.
+    // Not loaded yet: skip it. The drawing is made again when the image arrives.
     if (!img0.complete || !img0.naturalWidth) return;
     const img = white(o.c) ? img0 : tint(key, img0, o.c);
     const W = img0.naturalWidth, H = img0.naturalHeight;
@@ -132,6 +133,52 @@ const TreeCanvas = (() => {
     ctx.fillRect(o.x, o.y, o.width, o.height);
   }
 
+  // Paints a whole list once onto a picture the size of the drawing's area. Only the picture is used after this.
+  function bake(list, fileList, area) {
+    const picture = document.createElement('canvas');
+    picture.width = Math.round(area.w * dpr);
+    picture.height = Math.round(area.h * dpr);
+    const saved = { ctx, files };
+    ctx = picture.getContext('2d');
+    files = fileList;
+    try {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      for (const o of list) {
+        if (o.kind === 'i') drawImage(o);
+        else if (o.kind === 'q') quad(o);
+        else if (o.kind === 'r') rectangle(o);
+      }
+    } finally {
+      ({ ctx, files } = saved);
+    }
+    return picture;
+  }
+
+  // The new list the engine sent, and the request that made it. It replaces the old drawing only when all its images have arrived,
+  // so the tree does not appear piece by piece. The old drawing fades out over the new one. Returns a promise that resolves when the new drawing is on the canvas.
+  let waiting = null;  // the list that waits for its images (a newer list replaces it)
+  function set(r, request) {
+    const token = waiting = {};
+    const margin = request.margin || 1;
+    const area = { w: request.width * margin, h: request.height * margin };
+    return Promise.all(r.files.map(TreeArt.settled)).then(() => {
+      if (waiting !== token) return;
+      waiting = null;
+      const next = { picture: bake(r.ops, r.files, area), base: { level: request.level, view: r.view }, area };
+      if (current) { previous = current; fadeStart = performance.now(); }
+      current = next;
+      requestDraw();
+    });
+  }
+
+  // Copies one picture with the current view, at the given opacity.
+  function paintLayer(layer, alpha) {
+    const { f, tx, ty } = mapping(layer.base);
+    ctx.setTransform(dpr * f, 0, 0, dpr * f, dpr * tx, dpr * ty);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(layer.picture, 0, 0, layer.area.w, layer.area.h);
+  }
+
   // A ring around a node, on top, in screen pixels.
   function ring(n, radius, stroke, lineWidth) {
     const p = n && screenOf(n);
@@ -153,14 +200,14 @@ const TreeCanvas = (() => {
     if (!W || !H) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!base) return;
-    const { f, tx, ty } = mapping();
-    ctx.setTransform(dpr * f, 0, 0, dpr * f, dpr * tx, dpr * ty);
-    for (const o of ops) {
-      if (o.kind === 'i') drawImage(o);
-      else if (o.kind === 'q') quad(o);
-      else if (o.kind === 'r') rectangle(o);
+    if (!current) return;
+    paintLayer(current, 1);
+    if (previous) {
+      const left = 1 - (performance.now() - fadeStart) / FADE_MS;
+      if (left > 0) { paintLayer(previous, left); requestDraw(); }
+      else previous = null;
     }
+    ctx.globalAlpha = 1;
     if (state.hovered && state.hovered !== state.selected) ring(state.hovered, 7, '#e8c26a', 2);
     ring(state.selected, 9, '#ece9e2', 2);
   }

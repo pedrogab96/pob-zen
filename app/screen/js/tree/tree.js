@@ -14,6 +14,8 @@ const Tree = (() => {
   const STILL_MS = 180;   // the engine is only asked after the view has stayed still this long
   const SEARCH_MS = 250;  // the search runs after the person stops typing this long
   const infoCache = new Map();  // node id -> the engine's details (tooltip lines, path)
+  const MARGIN = 1;             // the engine draws exactly the window (a bigger margin costs more and changes little on screen)
+  let drawn = null;             // the view the drawing on the canvas was made for: { level, x, y }
 
   // Asks the engine for the drawing of the current view. Only one request at a time: if the view changes while waiting,
   // it asks again with the newest view (the last request is the one that counts).
@@ -22,9 +24,9 @@ const Tree = (() => {
     if (!state.loaded || !width || !height) return;
     if (flying) { queued = true; return; }
     flying = true;
-    const request = TreeViewport.request();
+    const request = { ...TreeViewport.request(), margin: MARGIN };
     Engine.request('tree_draw', request, { quiet: true }).then(
-      r => TreeCanvas.set(r, request),
+      r => { TreeCanvas.set(r, request).then(() => { drawn = request; }); },
       e => { if (e.message) error(e.message); },
     ).finally(() => {
       flying = false;
@@ -32,11 +34,28 @@ const Tree = (() => {
     });
   }
 
-  // The view changes (zoom or drag): the canvas adjusts at once, without the engine. The engine is asked when the view stops.
+  // True while the drawing on the canvas still covers the window at the same whole level and window size: then no new drawing is needed.
+  function covered() {
+    if (!drawn) return false;
+    const { width, height } = TreeViewport.size();
+    const v = TreeViewport.view();
+    return drawn.width === width && drawn.height === height
+      && Math.round(v.level) === drawn.level
+      && Math.abs(v.x - drawn.x) <= (MARGIN - 1) * width / 2
+      && Math.abs(v.y - drawn.y) <= (MARGIN - 1) * height / 2;
+  }
+
+  // Opening the tab or a size change: the drawing is asked only if it is not on the canvas already; otherwise the canvas redraws its list.
+  function ensureDrawing() {
+    if (covered()) TreeCanvas.requestDraw(); else requestDrawing();
+  }
+
+  // The view changes (zoom or drag): the canvas adjusts at once. The engine is asked only when the view leaves the drawn area,
+  // and then after the view stops. Stopping alone never asks the engine again.
   function changed() {
     TreeCanvas.requestDraw();
     clearTimeout(stillTimer);
-    stillTimer = setTimeout(requestDrawing, STILL_MS);
+    if (!covered()) stillTimer = setTimeout(requestDrawing, STILL_MS);
   }
 
   function zoomBy(delta, px, py) {
@@ -143,7 +162,7 @@ const Tree = (() => {
   // Called when the tab appears: the screen has a size now and the drawing can be asked.
   function appear() {
     TreeCanvas.measure();
-    requestDrawing();
+    ensureDrawing();
   }
 
   // The node nearest the click, within 8 pixels, at the position it has on the screen now.
@@ -218,7 +237,7 @@ const Tree = (() => {
   Dom.byId('treeFit').onclick = fitAll;
   new ResizeObserver(() => {
     TreeCanvas.measure();
-    requestDrawing();
+    ensureDrawing();
     TreeCanvas.requestDraw();
   }).observe(canvas);
 
