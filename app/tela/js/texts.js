@@ -1,6 +1,6 @@
 'use strict';
 // Português para o que o motor escreve em inglês. O que faltar aqui aparece em inglês, sem sumir.
-const ROTULOS = {
+const LABELS = {
   'Average Hit': 'Dano médio por acerto', 'Average Damage': 'Dano médio', 'Hit DPS': 'DPS dos acertos', 'Combined DPS': 'DPS somado', 'Skill DPS': 'DPS da skill',
   'Full Dot DPS': 'Full DPS só do dano ao longo do tempo', 'Total DoT DPS': 'DPS total ao longo do tempo', 'DoT DPS': 'DPS ao longo do tempo',
   'Effective Trigger Rate': 'Disparos por segundo', 'Cast Rate': 'Conjurações por segundo', 'Attack Rate': 'Ataques por segundo', 'Attack/Cast Rate': 'Usos por segundo', 'Hit Rate': 'Acertos por segundo',
@@ -23,8 +23,8 @@ const ROTULOS = {
   'Fire Res. Over Max': 'Fogo acima do máximo', 'Cold Res. Over Max': 'Gelo acima do máximo', 'Lightning Res. Over Max': 'Raio acima do máximo', 'Chaos Res. Over Max': 'Caos acima do máximo',
   'Movement Speed Modifier': 'Velocidade de movimento', 'Presence Radius': 'Raio de Presence', 'Net Life Recovery': 'Saldo de vida por segundo', 'Net Mana Recovery': 'Saldo de mana por segundo', 'Net ES Recovery': 'Saldo de Energy Shield por segundo', 'Total Degen': 'Perda total por segundo',
 };
-const INIMIGOS = { None: 'Inimigo comum', Boss: 'Chefe comum', Pinnacle: 'Chefe Pinnacle ou Guardian', Uber: 'Chefe Uber Pinnacle' };
-const CONDICOES = {
+const ENEMIES = { None: 'Inimigo comum', Boss: 'Chefe comum', Pinnacle: 'Chefe Pinnacle ou Guardian', Uber: 'Chefe Uber Pinnacle' };
+const CONDITIONS = {
   DisableEHPGainOnBlock: 'EHP sem o ganho ao bloquear', multiplierNearbyEnemies: 'inimigos por perto', multiplierNearbyRareOrUniqueEnemies: 'raros ou únicos por perto',
   conditionCritRecently: 'você deu crítico há pouco', conditionBeenHitRecently: 'você tomou golpe há pouco',
   conditionEnemyBleeding: 'inimigo com Bleeding', conditionEnemyIgnited: 'inimigo com Ignite', conditionEnemyChilled: 'inimigo com Chill', conditionEnemyShocked: 'inimigo com Shock', conditionEnemyFrozen: 'inimigo com Freeze', conditionEnemyPoisoned: 'inimigo com Poison',
@@ -32,23 +32,23 @@ const CONDICOES = {
   conditionFullLife: 'você com vida cheia', conditionLowLife: 'você com pouca vida', conditionFullEnergyShield: 'você com Energy Shield cheio',
   usePowerCharges: 'Power Charges ativas', useFrenzyCharges: 'Frenzy Charges ativas', useEnduranceCharges: 'Endurance Charges ativas',
 };
-const ESPACOS = {
+const SLOT_NAMES = {
   'Weapon 1': 'Arma', 'Weapon 2': 'Outra mão', 'Helmet': 'Elmo', 'Body Armour': 'Peitoral', 'Gloves': 'Luvas', 'Boots': 'Botas', 'Amulet': 'Amuleto',
   'Ring 1': 'Anel 1', 'Ring 2': 'Anel 2', 'Ring 3': 'Anel 3', 'Belt': 'Cinto',
 };
-const RESERVAS = [['EnergyShield', 'Energy Shield'], ['Life', 'Vida'], ['Mana', 'Mana'], ['Spirit', 'Spirit'], ['SpiritUnreserved', 'Spirit livre']];
+const RESERVES = [['EnergyShield', 'Energy Shield'], ['Life', 'Vida'], ['Mana', 'Mana'], ['Spirit', 'Spirit'], ['SpiritUnreserved', 'Spirit livre']];
 // nome, cor, proteção e maior golpe
-const DANOS = [
+const DAMAGE_TYPES = [
   ['Físico', 'fisico', 'PhysicalDamageReduction', 'PhysicalMaximumHitTaken'], ['Fogo', 'fogo', 'FireResist', 'FireMaximumHitTaken'], ['Gelo', 'gelo', 'ColdResist', 'ColdMaximumHitTaken'],
   ['Raio', 'raio', 'LightningResist', 'LightningMaximumHitTaken'], ['Caos', 'caos', 'ChaosResist', 'ChaosMaximumHitTaken'],
 ];
-const CORPO = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Amulet', 'Ring 1', 'Ring 2', 'Gloves', 'Belt', 'Boots'];
-const ATALHOS = [
+const BODY_SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Amulet', 'Ring 1', 'Ring 2', 'Gloves', 'Belt', 'Boots'];
+const SHORTCUTS = [
   ['Dano de spell', 'spell damage'], ['Dano de ataque', 'attack damage'], ['Crítico', 'critical'], ['Velocidade de conjuração', 'cast speed'], ['Velocidade de ataque', 'attack speed'],
   ['Vida', 'maximum life'], ['Energy Shield', 'energy shield'], ['Mana', 'mana'], ['Resistências', 'resistance'], ['Armour', 'armour'], ['Evasion', 'evasion'],
 ];
-const TIPOS = { Normal: 'Passiva pequena', Socket: 'Espaço de joia' };
-const AVISOS = [
+const PASSIVE_TYPES = { Normal: 'Passiva pequena', Socket: 'Espaço de joia' };
+const WARNING_RULES = [
   [/^You have (\d+) Weapon set (\d) passives? available$/, 'Passivas livres do conjunto de armas $2: $1.'],
   [/^You do not meet the (\w+) requirement of your total \w+ support gems\.$/, 'Falta $1 para usar todos os suportes da build.'],
   [/^Your unreserved Spirit is negative$/, 'A build reserva mais Spirit do que tem.'],
@@ -56,6 +56,6 @@ const AVISOS = [
   [/^You have too many ascendancy points allocated$/, 'Há mais pontos de ascendência alocados do que o permitido.'],
   [/^You have too many gems in your (.+) socket group$/, 'Há gems demais no grupo $1.'],
 ];
-const traduzInfo = t => t.replace(/^(.+)'s Trigger: (.+)$/, 'Disparada por $1 com $2');
-const traduzAviso = t => AVISOS.reduce((r, [de, para]) => r.replace(de, para), t);
-const nomeDoEspaco = t => ESPACOS[t] ?? t.replace(/^Socket #(\d+)$/, 'Joia $1').replace(/^Flask (\d)$/, 'Frasco $1');
+const translateInfo = t => t.replace(/^(.+)'s Trigger: (.+)$/, 'Disparada por $1 com $2');
+const translateWarning = t => WARNING_RULES.reduce((r, [de, para]) => r.replace(de, para), t);
+const slotName = t => SLOT_NAMES[t] ?? t.replace(/^Socket #(\d+)$/, 'Joia $1').replace(/^Flask (\d)$/, 'Frasco $1');
