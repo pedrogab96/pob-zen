@@ -20,10 +20,10 @@ const App = (() => {
   // A árvore vem do motor só com a aba aberta, e de novo quando a build muda.
   function loadTree() {
     if (!State.current || byId('arvore').hidden || State.treeXml === State.current.xml) return;
-    const xml = State.treeXml = State.current.xml, build = State.current;
+    const xml = State.treeXml = State.current.xml;
     Tree.loading();
     Engine.request('arvore').then(r => {
-      if (State.current.xml === xml) Tree.show(r, build); // se a build mudou, a nova render() pede a sua árvore
+      if (State.current.xml === xml) Tree.show(r); // se a build mudou, a nova render() pede a sua árvore
     }, e => {
       State.treeXml = '';
       Tree.error(e.message || 'Não consegui desenhar a árvore. Tente de novo.');
@@ -59,7 +59,10 @@ const App = (() => {
     Host.on('salvo', m => Build.savedOk(m));
     Host.on('erro', m => Dom.notice(m.texto, true));
     wireButtons();
-    Host.send('telaPronta');
+    Host.send('telaPronta'); // o app liga o motor ao receber isto
+    // Depois de telaPronta, para o motor já existir (antes, o pedido se perdia e os botões ficavam travados).
+    // Se o motor reiniciou antes de responder (failAll, sem texto), Build.crashed já reenvia as medidas: não avisa.
+    TreeArt.sendSizes().catch(e => { if (e.message) Dom.notice('Não consegui preparar as imagens da árvore. A aba Árvore pode ficar vazia.', true); });
   }
 
   start();

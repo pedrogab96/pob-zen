@@ -335,6 +335,147 @@ function commands.arvore()
 	return { nos = outNodes, ligacoes = links, raiz = roots, fundos = backgrounds, limites = bounds, versao = build.spec.treeVersion, total = { nos = #outNodes, ligacoes = #links } }
 end
 
+---------------------------------------------------------------------------
+-- The tree drawn by PoB itself. PoB's own PassiveTreeView:Draw runs, but its drawing calls are written down
+-- instead of shown. The screen replays that list on a canvas. The view (zoom level and offset) is PoB's own,
+-- and the build is left as it was.
+---------------------------------------------------------------------------
+
+-- Tree image sizes, "version/file name" -> {width, height}. The screen sends them (arvore_imagens), because PoB reads them when it loads a tree.
+local imageSizes = {}
+
+-- A PoB image handle only remembers its file name. This bridge has no graphics, so the handle is a plain table.
+local handleMT = {}
+handleMT.__index = handleMT
+-- The key the screen uses for a PoB file: "versão/nome" for TreeData, "assets/nome" for the rings in Assets.
+local function chaveDoArquivo(file)
+	local ver, name = tostring(file or ""):match("TreeData/([^/]+)/([^/]+)$")
+	if ver then return ver .. "/" .. name end
+	name = tostring(file or ""):match("^Assets/([^/]+)$")
+	if name then return "assets/" .. name end
+	return nil
+end
+function handleMT:Load(file) self.file = file end
+function handleMT:ImageSize()
+	local chave = chaveDoArquivo(self.file)
+	local s = chave and imageSizes[chave]
+	if s then return s[1], s[2] end
+	return 0, 0
+end
+function handleMT:IsValid() return true end
+function handleMT:IsLoading() return false end
+function handleMT:SetLoadingPriority() end
+function handleMT:Unload() end
+NewImageHandle = function() return setmetatable({}, handleMT) end
+
+-- Numbers to two decimals (or four for texture coordinates) to keep the answer small. inf and nan become 0.
+local function round(v, places)
+	if v ~= v or v == math.huge or v == -math.huge then return 0 end
+	local m = 10 ^ (places or 2)
+	return math.floor(v * m + 0.5) / m
+end
+
+local function recordTreeDraw(viewer, viewPort)
+	local recorded, files, fileIndex = {}, array(), {}
+	local layer, sub = 0, 0
+	local color = { 1, 1, 1, 1 }
+
+	-- The file is listed once; each drawing call only carries its position in that list (1 = first file).
+	-- A texture with several layers (a stack) is one file in PoB. Each layer is its own picture, "versão/nome#número".
+	local function fileOf(handle, camada)
+		local key = chaveDoArquivo(handle and handle.file)
+		if not key then return nil end
+		if camada and imageSizes[key .. "#" .. camada] then key = key .. "#" .. camada end
+		if not fileIndex[key] then files[#files + 1] = key; fileIndex[key] = #files end
+		return fileIndex[key]
+	end
+	local function add(op)
+		op.L, op.S, op.i, op.c = layer, sub, #recorded + 1, { round(color[1], 3), round(color[2], 3), round(color[3], 3), round(color[4], 3) }
+		recorded[#recorded + 1] = op
+	end
+
+	local originals = { DrawImage = DrawImage, DrawImageQuad = DrawImageQuad, SetDrawColor = SetDrawColor, SetDrawLayer = SetDrawLayer, DrawString = DrawString, GetCursorPos = GetCursorPos }
+	DrawImage = function(h, x, y, w, hh, a, b, c, d, e)
+		-- Either texture coordinates (a, b, c, d) and then the layer (e), or the layer alone (a).
+		local camada
+		if type(a) == "number" and type(b) == "number" and type(c) == "number" and type(d) == "number" then
+			camada = type(e) == "number" and e or nil
+		else
+			camada = type(a) == "number" and a or nil
+		end
+		local op = { k = "i", a = fileOf(h, camada), x = round(x), y = round(y), w = round(w), h = round(hh) }
+		if type(a) == "number" and type(b) == "number" and type(c) == "number" and type(d) == "number" then
+			op.tc = { round(a, 4), round(b, 4), round(c, 4), round(d, 4) }
+		end
+		if not op.a then op.k = "r" end -- no picture: a coloured rectangle
+		add(op)
+	end
+	DrawImageQuad = function(h, x1, y1, x2, y2, x3, y3, x4, y4, ...)
+		local t = { ... }
+		local camada
+		if type(t[1]) == "number" and type(t[8]) == "number" then
+			camada = type(t[9]) == "number" and t[9] or nil
+		else
+			camada = type(t[1]) == "number" and t[1] or nil
+		end
+		local op = { k = "q", a = fileOf(h, camada), p = { round(x1), round(y1), round(x2), round(y2), round(x3), round(y3), round(x4), round(y4) } }
+		if type(t[1]) == "number" and type(t[8]) == "number" then
+			op.tc = {}
+			for i = 1, 8 do op.tc[i] = round(t[i], 4) end
+		end
+		add(op)
+	end
+	SetDrawLayer = function(l, s) layer = l or layer; sub = s or sub end
+	SetDrawColor = function(r, g, b, a)
+		if type(r) == "number" then color = { r, g or 1, b or 1, a or 1 } end -- colour codes ("^x...") are not used for the tree
+	end
+	DrawString = function() end -- the text labels of the tree are not shown in the screen
+	GetCursorPos = function() return -1, -1 end -- no mouse over the tree while recording
+
+	local function restore()
+		DrawImage, DrawImageQuad, SetDrawColor, SetDrawLayer = originals.DrawImage, originals.DrawImageQuad, originals.SetDrawColor, originals.SetDrawLayer
+		DrawString, GetCursorPos = originals.DrawString, originals.GetCursorPos
+	end
+	local ok, err = pcall(viewer.Draw, viewer, build, viewPort, {})
+	restore()
+	if not ok then error(err, 0) end
+
+	-- Same order as the graphics engine: by layer, then sub-layer, then the order the calls came in.
+	table.sort(recorded, function(a, b)
+		if a.L ~= b.L then return a.L < b.L end
+		if a.S ~= b.S then return a.S < b.S end
+		return a.i < b.i
+	end)
+	local ops = array()
+	for n, op in ipairs(recorded) do
+		op.L, op.S, op.i = nil, nil, nil
+		ops[n] = op
+	end
+
+	-- The view as PoB uses it after its own clamping: screen = tree * k + (x, y).
+	local k = math.min(viewPort.width, viewPort.height) / build.spec.tree.size * viewer.zoom
+	return { ops = ops, arquivos = files, vista = { k = round(k, 6), x = round(viewer.zoomX + viewPort.width / 2), y = round(viewer.zoomY + viewPort.height / 2) }, total = #ops }
+end
+
+-- Image sizes for every tree version the screen knows. Sent once, before a build is opened.
+function commands.arvore_imagens(p)
+	imageSizes = {}
+	local total = 0
+	for chave, s in pairs(p.tamanhos or {}) do imageSizes[chave] = { s[1], s[2] }; total = total + 1 end
+	return { total = total }
+end
+
+-- The tree as PoB draws it at this zoom level (nivel) and offset (x, y). The view is put back after drawing.
+function commands.arvore_desenho(p)
+	local viewer = build.treeTab.viewer
+	local zoomLevel, zoom, zoomX, zoomY = viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY
+	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = p.nivel, 1.2 ^ p.nivel, p.x, p.y
+	local ok, r = pcall(recordTreeDraw, viewer, { x = 0, y = 0, width = p.largura, height = p.altura })
+	viewer.zoomLevel, viewer.zoom, viewer.zoomX, viewer.zoomY = zoomLevel, zoom, zoomX, zoomY
+	if not ok then error(r, 0) end
+	return r
+end
+
 -- Passive search: words must all appear in the name or the text. Results are sorted by: allocated, name match, type, cost, id. Up to 40 are returned.
 local typeOrder = { Keystone = 1, Notable = 2, Socket = 3 }
 function commands.passiva_buscar(p)
@@ -391,6 +532,25 @@ function commands.passiva_alocar(p)
 	recalculate()
 	local r = state()
 	r.alocadas = #newNodes
+	return r
+end
+
+-- Removes an allocated passive the way the PoB tree does on click: the nodes that only hang on it go too.
+function commands.passiva_remover(p)
+	local spec = build.spec
+	local n = spec.nodes[p.id]
+	if not n or not n.alloc then error("Esta passiva não está alocada nesta árvore.", 0) end
+	if n.type == "ClassStart" or n.type == "AscendClassStart" then error("A passiva inicial da classe não pode ser removida.", 0) end
+	local antes = 0
+	for _ in pairs(spec.allocNodes) do antes = antes + 1 end
+	spec:DeallocNode(n)
+	if n.alloc then error("O motor não conseguiu remover esta passiva.", 0) end
+	build.itemsTab:PopulateSlots()
+	recalculate()
+	local depois = 0
+	for _ in pairs(spec.allocNodes) do depois = depois + 1 end
+	local r = state()
+	r.removidas = antes - depois
 	return r
 end
 

@@ -1,34 +1,39 @@
 'use strict';
-// Árvore de passivas, parte 3: a vista (deslocamento e escala). Tela = mundo * k + x.
+// Árvore de passivas, parte 3: a vista. Usa o mesmo jeito do PoB: nível de zoom e deslocamento.
+// A tela só guarda o nível e o deslocamento; o motor calcula a escala e a posição de cada desenho.
 const TreeViewport = (() => {
-  const v = { x: 0, y: 0, k: 1 };
-  let width = 0, height = 0, needsFit = true;
+  const pob = { nivel: 3, zoomX: 0, zoomY: 0 };   // o que o motor precisa para desenhar de novo
+  const NIVEL_PADRAO = 3, NIVEL_MAX = 20;
+  let width = 0, height = 0;
 
   function resize(w, h) { width = w; height = h; }
   function size() { return { width, height }; }
-  function isFitNeeded() { return needsFit; }
 
-  // Enquadra a árvore inteira. Sem limites ou sem tamanho, não faz nada e continua pedindo o enquadramento.
-  function fitAll() {
-    const limites = TreeModel.state.limits;
-    if (!limites || !width) return;
-    const { minX, maxX, minY, maxY } = limites;
-    v.k = Math.min(width / (maxX - minX), height / (maxY - minY)) * 0.96;
-    v.x = width / 2 - (minX + maxX) / 2 * v.k;
-    v.y = height / 2 - (minY + maxY) / 2 * v.k;
-    needsFit = false;
+  // A vista padrão do PoB (nível 3, centro): mostra a árvore inteira.
+  function reset() { pob.nivel = NIVEL_PADRAO; pob.zoomX = 0; pob.zoomY = 0; }
+
+  // Limite do deslocamento, como o PoB faz ao desenhar.
+  function clampOffset() {
+    const fator = 1.2 ** pob.nivel * 2 / 3;
+    pob.zoomX = Math.min(Math.max(pob.zoomX, -width * fator), width * fator);
+    pob.zoomY = Math.min(Math.max(pob.zoomY, -height * fator), height * fator);
   }
 
-  // Aproxima ou afasta em torno de um ponto da tela (o centro, se não houver ponto).
-  function zoom(f, px = width / 2, py = height / 2) {
-    const k = Math.min(Math.max(v.k * f, 0.01), 2), r = k / v.k;
-    v.x = px - (px - v.x) * r;
-    v.y = py - (py - v.y) * r;
-    v.k = k;
+  // Aproxima ou afasta um nível em torno de um ponto da tela, como o PoB faz: o ponto sob o mouse fica no lugar.
+  function zoom(delta, px = width / 2, py = height / 2) {
+    const nivel = Math.min(Math.max(pob.nivel + delta, 0), NIVEL_MAX);
+    const fator = 1.2 ** (nivel - pob.nivel);
+    const relX = px - width / 2, relY = py - height / 2;
+    pob.zoomX = relX + (pob.zoomX - relX) * fator;
+    pob.zoomY = relY + (pob.zoomY - relY) * fator;
+    pob.nivel = nivel;
+    clampOffset();
   }
 
-  function pan(dx, dy) { v.x += dx; v.y += dy; }
-  function moveTo(x, y) { v.x = x; v.y = y; }
+  function pan(dx, dy) { pob.zoomX += dx; pob.zoomY += dy; clampOffset(); }
 
-  return { v, resize, size, isFitNeeded, fitAll, zoom, pan, moveTo };
+  // O que o pedido arvore_desenho leva.
+  function pedido() { return { nivel: pob.nivel, x: pob.zoomX, y: pob.zoomY, largura: width, altura: height }; }
+
+  return { resize, size, reset, zoom, pan, pedido };
 })();

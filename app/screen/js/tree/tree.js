@@ -4,31 +4,50 @@
 const Tree = (() => {
   const { state } = TreeModel;
   const canvas = TreeCanvas.canvas;
-  const { v } = TreeViewport;
   const summary = Dom.byId('arvoreResumo');
-  let drag = null;
+  let drag = null, wheelAcc = 0;
+  let voando = false, pendente = false;
 
-  function fitAll() {
-    TreeViewport.fitAll();
-    TreeCanvas.requestDraw();
+  // Pede ao motor o desenho da vista atual. Só um pedido por vez: se a vista mudar enquanto espera,
+  // pede de novo com a vista mais nova (o último pedido é o que vale).
+  function pedirDesenho() {
+    const { width, height } = TreeViewport.size();
+    if (!state.loaded || !width || !height) return;
+    if (voando) { pendente = true; return; }
+    voando = true;
+    const pedido = TreeViewport.pedido();
+    Engine.request('arvore_desenho', pedido, { silencioso: true }).then(
+      r => TreeCanvas.set(r, pedido),
+      e => { if (e.message) error(e.message); },
+    ).finally(() => {
+      voando = false;
+      if (pendente) { pendente = false; pedirDesenho(); }
+    });
   }
 
-  function zoomBy(f, px, py) {
-    TreeViewport.zoom(f, px, py);
+  // Muda a vista: o canvas se ajusta na hora e o motor é pedido de novo.
+  function mudou() {
     TreeCanvas.requestDraw();
+    pedirDesenho();
+  }
+
+  function zoomBy(delta, px, py) {
+    TreeViewport.zoom(delta, px, py);
+    mudou();
+  }
+
+  function fitAll() {
+    TreeViewport.reset();
+    mudou();
   }
 
   // Desenha a árvore que o motor mandou para a build.
-  function show(response, build) {
-    TreeModel.load(response, build);
-    TreeArt.attach(state.nodes);
-    TreeArt.startIcons();
-    // Retrato: a ascendência da build, ou a classe se não tiver ascendência.
-    TreeArt.loadPortrait(build.ascendencia && build.ascendencia !== 'None' ? build.ascendencia : build.classe);
+  function show(response) {
+    TreeModel.load(response);
     summary.classList.remove('pior');
     summary.textContent = `${state.nodes.length.toLocaleString('pt-BR')} passivas desenhadas de ${state.totalNodes.toLocaleString('pt-BR')}. Na sua build: ${state.allocated}. Árvore ${state.version.replace('_', ',')}.`;
     TreeDetails.show(state.selected);
-    TreeCanvas.requestDraw();
+    pedirDesenho();
   }
 
   function loading() {
@@ -40,17 +59,19 @@ const Tree = (() => {
     summary.textContent = texto;
   }
 
-  // Chamado quando a aba aparece: a tela já tem tamanho e pode ser ajustada.
+  // Chamado quando a aba aparece: a tela já tem tamanho e o desenho pode ser pedido.
   function appear() {
     TreeCanvas.measure();
-    if (TreeViewport.isFitNeeded()) fitAll(); else TreeCanvas.requestDraw();
+    pedirDesenho();
   }
 
-  // O nó mais perto do clique, dentro de 8 pixels.
+  // O nó mais perto do clique, dentro de 8 pixels, na posição que está na tela agora.
   function nodeAt(px, py) {
     let melhor = null, menor = 8;
     for (const n of state.nodes) {
-      const d = Math.hypot(n.x * v.k + v.x - px, n.y * v.k + v.y - py);
+      const p = TreeCanvas.screenOf(n);
+      if (!p) return null;
+      const d = Math.hypot(p.x - px, p.y - py);
       if (d < menor) { menor = d; melhor = n; }
     }
     return melhor;
@@ -58,44 +79,55 @@ const Tree = (() => {
 
   // ---- mouse ----
   canvas.addEventListener('pointerdown', ev => {
-    drag = { x: ev.clientX, y: ev.clientY, ox: v.x, oy: v.y, andou: false };
+    drag = { x: ev.clientX, y: ev.clientY, andou: false };
     canvas.setPointerCapture(ev.pointerId);
   });
   canvas.addEventListener('pointermove', ev => {
     if (!drag) return;
     const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-    if (Math.hypot(dx, dy) > 4) drag.andou = true;
-    if (drag.andou) { TreeViewport.moveTo(drag.ox + dx, drag.oy + dy); TreeCanvas.requestDraw(); }
+    if (!drag.andou && Math.hypot(dx, dy) <= 4) return;
+    drag.andou = true;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    TreeViewport.pan(dx, dy);
+    mudou();
   });
   canvas.addEventListener('pointerup', ev => {
     const andou = drag?.andou;
     drag = null;
     if (!andou) TreeDetails.show(nodeAt(ev.offsetX, ev.offsetY));
   });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
   canvas.addEventListener('wheel', ev => {
     ev.preventDefault();
-    zoomBy(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.offsetX, ev.offsetY);
+    // Trackpad manda muitos pequenos movimentos: junta até passar um limite e só então muda um nível.
+    wheelAcc += ev.deltaY;
+    if (Math.abs(wheelAcc) < 40) return;
+    const sentido = wheelAcc < 0 ? 1 : -1;
+    wheelAcc = 0;
+    zoomBy(sentido, ev.offsetX, ev.offsetY);
   }, { passive: false });
 
   // ---- teclado: setas movem, + e - dão zoom, 0 mostra tudo ----
   canvas.addEventListener('keydown', ev => {
-    const passo = 40, setas = { ArrowLeft: [passo, 0], ArrowRight: [-passo, 0], ArrowUp: [0, passo], ArrowDown: [0, -passo] };
+    const passo = 40;
+    const setas = { ArrowLeft: [passo, 0], ArrowRight: [-passo, 0], ArrowUp: [0, passo], ArrowDown: [0, -passo] };
     if (setas[ev.key]) TreeViewport.pan(setas[ev.key][0], setas[ev.key][1]);
-    else if (ev.key === '+' || ev.key === '=') zoomBy(1.25);
-    else if (ev.key === '-') zoomBy(1 / 1.25);
-    else if (ev.key === '0') fitAll();
+    else if (ev.key === '+' || ev.key === '=') zoomBy(1);
+    else if (ev.key === '-') zoomBy(-1);
+    else if (ev.key === '0') { fitAll(); }
     else return;
     ev.preventDefault();
-    TreeCanvas.requestDraw();
+    if (setas[ev.key]) mudou();
   });
 
   // ---- botões e tamanho ----
-  Dom.byId('arvoreMais').onclick = () => zoomBy(1.25);
-  Dom.byId('arvoreMenos').onclick = () => zoomBy(1 / 1.25);
+  Dom.byId('arvoreMais').onclick = () => zoomBy(1);
+  Dom.byId('arvoreMenos').onclick = () => zoomBy(-1);
   Dom.byId('arvoreTudo').onclick = fitAll;
   new ResizeObserver(() => {
     TreeCanvas.measure();
-    if (TreeViewport.isFitNeeded()) fitAll(); else TreeCanvas.requestDraw();
+    pedirDesenho();
+    TreeCanvas.requestDraw();
   }).observe(canvas);
 
   TreeArt.init(TreeCanvas.requestDraw);

@@ -34,6 +34,7 @@ const Build = (() => {
     State.restarting = true;
     Host.send('reiniciarMotor');
     try {
+      await TreeArt.sendSizes(); // o motor novo não tem as medidas das imagens da árvore
       if (State.current) await Engine.request('abrir', { xml: State.current.xml, nome: State.current.nome });
       Dom.notice(motivo + (State.current ? ' Liguei de novo e reabri sua build como estava. Se você tinha acabado de pedir algo, peça de novo.' : ' Liguei de novo. Tente abrir a build outra vez.'), true);
     } catch {

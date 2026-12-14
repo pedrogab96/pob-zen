@@ -19,7 +19,21 @@ const TreeDetails = (() => {
     if (n.ascendencia) linhas.push(['Ascendência', n.ascendencia]);
     const dl = document.createElement('dl');
     dl.append(...linhas.flatMap(([rotulo, texto]) => [el('dt', rotulo), el('dd', texto)]));
-    box.replaceChildren(el('h3', n.nome || 'Sem nome'), dl);
+    box.replaceChildren(el('h3', n.nome || 'Sem nome'), dl, ...acoes(n));
+  }
+
+  // Alocar ou remover a passiva. A build muda pelo motor; a árvore é pedida de novo quando a build muda.
+  function acoes(n) {
+    const botao = (texto, classe, onclick) => Object.assign(document.createElement('button'), { textContent: texto, className: classe, onclick });
+    const inicial = n.tipo === 'ClassStart' || n.tipo === 'AscendClassStart';
+    if (n.alocada && !inicial) {
+      return [botao('Remover da build', '', () => Build.change(`Passiva ${n.nome} removida`, 'passiva_remover', { id: n.id }))];
+    }
+    if (!n.alocada && n.custo !== undefined) {
+      const pontos = `${n.custo} ${n.custo === 1 ? 'ponto' : 'pontos'}`;
+      return [botao(`Alocar (${pontos})`, 'forte', () => Build.change(r => `Passiva ${n.nome} alocada por ${r.alocadas} ${r.alocadas === 1 ? 'ponto' : 'pontos'}`, 'passiva_alocar', { id: n.id }))];
+    }
+    return [];
   }
 
   return { show };

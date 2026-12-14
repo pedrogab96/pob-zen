@@ -6,11 +6,12 @@ const Engine = (() => {
   let lastId = 0;
   let onCrash = () => {}, onBusyChange = () => {};
 
-  function request(pedido, dados = {}) {
+  // silencioso: pedido de vista (zoom, arraste). Não mostra "Calculando" nem trava os botões.
+  function request(pedido, dados = {}, { silencioso = false } = {}) {
     const n = ++lastId;
     return new Promise((ok, falha) => {
       const timer = setTimeout(() => onCrash('O motor demorou demais para responder.'), TIMEOUT_MS);
-      pending.set(n, { ok, falha, timer });
+      pending.set(n, { ok, falha, timer, silencioso });
       Host.send('motor', { dados: { n, pedido, ...dados } });
       onBusyChange();
     }).finally(onBusyChange);
@@ -39,6 +40,6 @@ const Engine = (() => {
     },
     request,
     failAll,
-    busy: () => pending.size > 0,
+    busy: () => [...pending.values()].some(e => !e.silencioso),
   };
 })();
