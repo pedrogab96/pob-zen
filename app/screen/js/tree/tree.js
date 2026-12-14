@@ -66,7 +66,7 @@ const Tree = (() => {
   }
 
   function showCard(n) {
-    hoverCard.replaceChildren(...cardFor(n));
+    hoverCard.replaceChildren(...cardFor(n).filter(Boolean));  // the optional parts are false or undefined when they do not apply
     hoverCard.hidden = false;
     placeCard();
   }
