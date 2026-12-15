@@ -23,10 +23,12 @@ const App = (() => {
   const key = () => State.current.xml + '|' + TreeModel.state.mode;
   function loadTree() {
     if (!State.current || byId('tree').hidden || State.treeXml === key()) return;
-    const xml = State.current.xml;
+    const xml = State.current.xml, carried = State.current.tree;
+    delete State.current.tree;
     State.treeXml = key();
+    if (carried?.mode === TreeModel.state.mode) { Tree.show(carried); return; }  // a click on the tree brings its new tree along
     Tree.loading();
-    Engine.request('tree', { mode: TreeModel.state.mode }).then(r => {
+    Engine.request('tree', { mode: TreeModel.state.mode, have: TreeModel.state.stamp }).then(r => {
       if (State.current.xml === xml && key() === State.treeXml) Tree.show(r); // if the build changed, the new render() asks for its own tree
     }, e => {
       State.treeXml = '';

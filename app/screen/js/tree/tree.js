@@ -1,5 +1,5 @@
 'use strict';
-// Tree part 6: the piece the app uses. Joins model, images, view, drawing, cards and search,
+// Tree part 7: the piece the app uses. Joins model, images, view, drawing, cards and search,
 // and answers the mouse, the keyboard, the search box and the zoom buttons. The app (app.js) asks for the tree and changes the build.
 // The drawing is local (canvas). The engine is asked only for the tree of the build, the search (the ids that match) and the lines of a node's tooltip.
 const Tree = (() => {
@@ -13,7 +13,9 @@ const Tree = (() => {
   let drag = null, wheelAcc = 0, pointer = { x: 0, y: 0 };
   let searchTimer = 0, searchSeq = 0;
   const SEARCH_MS = 250;  // the search runs after the person stops typing this long
-  const infoCache = new Map();  // node id -> the engine's details (tooltip lines, path)
+  let restTimer = 0, asking = false;
+  const REST_MS = 60;     // the engine is asked about a passive only after the mouse rests on it this long
+  const infoCache = state.info;
 
   // Asks the engine which nodes match the text, and highlights them. An empty text clears the highlight.
   async function search(text) {
@@ -101,7 +103,18 @@ const Tree = (() => {
     TreeCanvas.requestDraw();
   }
 
-  async function fetchInfo(n) {
+  // The engine answers one request at a time, so a queue of passives the mouse only crossed would hold back the next click.
+  // It is asked only about the passive where the mouse rests, one at a time, and never before a change of the build.
+  function fetchSoon() {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(fetchInfo, REST_MS);
+  }
+
+  async function fetchInfo() {
+    const n = state.hovered;
+    if (!n || infoCache.has(n.id)) return;
+    if (asking || Engine.busy()) { fetchSoon(); return; }
+    asking = true;
     try {
       const info = await Engine.request('passive_info', { id: n.id, mode: state.mode }, { quiet: true });
       infoCache.set(n.id, info);
@@ -109,6 +122,7 @@ const Tree = (() => {
     } catch {
       // keeps the short card: the engine did not give the lines
     }
+    asking = false;
   }
 
   function hoverAt(px, py) {
@@ -121,7 +135,7 @@ const Tree = (() => {
     if (!n) { hoverCard.hidden = true; return; }
     showCard(n);
     if (infoCache.has(n.id)) setPreview(n, infoCache.get(n.id));
-    else fetchInfo(n);
+    else fetchSoon();
   }
 
   // Draws the tree the engine sent for the build.
@@ -129,13 +143,13 @@ const Tree = (() => {
     const before = state.version;
     TreeModel.load(response);
     if (state.version !== before) TreeViewport.refit();
-    infoCache.clear();
     state.preview = null;
     hoverCard.hidden = true;
     summary.classList.remove('worse');
     summary.textContent = T.summary(state.nodes.length.toLocaleString('pt-BR'), state.totalNodes.toLocaleString('pt-BR'), state.allocated, state.version.replace('_', ','));
     TreeDetails.show(state.selected);
-    if (state.searchText) search(state.searchText); else TreeCanvas.requestDraw();
+    if (state.searchText) search(state.searchText);
+    TreeCanvas.rebuild();
   }
 
   function loading() {
@@ -252,7 +266,7 @@ const Tree = (() => {
   Dom.byId('treeSearchClear').textContent = T.searchClear;
   canvas.setAttribute('aria-label', T.canvasLabel);
 
-  TreeArt.init(TreeCanvas.requestDraw);
+  TreeArt.init(TreeCanvas.rebuild);
   TreeDetails.show(null);
 
   TreeModes.onChange = () => { infoCache.clear(); state.preview = null; App.reloadTree(); };

@@ -28,6 +28,7 @@ const TreeModel = (() => {
     mode: 0,            // weapon set the points go to: 0 = normal points, 1 to 3 = that set (PoB's allocMode)
     nodes: [], byId: new Map(), links: [],
     bounds: null, version: '', totalNodes: 0, allocated: 0,
+    stamp: undefined,   // stamp of the last reply: sent back so the engine answers with only the nodes that changed
     backgrounds: [],    // the art around the ring, from the engine: class portraits and ascendancies, with position and size
     background: null,   // the build's class (its portrait and ring are drawn, as PoB does)
     currentAscend: null,// the build's ascendancy, or null
@@ -36,17 +37,47 @@ const TreeModel = (() => {
     preview: null,      // hover colours from the engine: { id, green: Set of path ids, red: Set of dependent ids } or null
     searchText: '',     // text in the tree search box
     searchIds: null,    // ids of the nodes the search found (null: no search)
+    info: new Map(),    // node id -> the engine's details for the hover card (tooltip lines, path), until the next tree
   };
 
   const isStart = n => n.type === 'ClassStart' || n.type === 'AscendClassStart';
 
+  // The whole reply as the engine sent it. A light reply (r.light) brings only the nodes that changed: they replace the old ones,
+  // and the links and the art stay.
+  let full = null;
+
+  // A click lights the passives at once, before the engine answers: the marks are only drawing, and they are taken off when the
+  // engine's tree arrives (or the engine refuses). Each mark: { id, allocated, weaponSet, was } (was: the node's own values).
+  let marks = [];
+  function apply(m) {
+    const n = state.byId.get(m.id);
+    m.was = n && { n, allocated: n.allocated, weaponSet: n.weaponSet };
+    if (n) Object.assign(n, { allocated: m.allocated, weaponSet: m.weaponSet });
+  }
+  function undo(m) {
+    if (m.was) Object.assign(m.was.n, { allocated: m.was.allocated, weaponSet: m.was.weaponSet });
+    m.was = null;
+  }
+  function mark(list) {
+    list.forEach(apply);
+    marks.push(...list);
+    return list;
+  }
+  function unmark(list) {
+    [...list].reverse().forEach(undo);
+    marks = marks.filter(m => !list.includes(m));
+  }
+
   // Hidden nodes and decorations (OnlyImage) are left out, as in PoB. Links only join two nodes that are drawn.
   // "allocated" comes from the engine's total, so the number on screen is the same the engine counts.
   function load(r) {
-    state.nodes = r.nodes.filter(n => !n.hidden && n.type !== 'OnlyImage');
+    [...marks].reverse().forEach(undo);
+    if (r.light) for (const n of r.nodes) full.nodes.set(n.id, n);
+    else full = { nodes: new Map(r.nodes.map(n => [n.id, n])), links: r.links, backgrounds: r.backgrounds, bounds: r.bounds };
+    state.nodes = [...full.nodes.values()].filter(n => !n.hidden && n.type !== 'OnlyImage');
     state.byId = new Map(state.nodes.map(n => [n.id, n]));
     state.links = [];
-    for (const [ia, ib, arc] of r.links) {
+    for (const [ia, ib, arc] of full.links) {
       const a = state.byId.get(ia), b = state.byId.get(ib);
       // PoB draws no link to a class start, and links only nodes of the same ascendancy (an ascendancy's start does link to its own nodes).
       if (!a || !b || a.type === 'ClassStart' || b.type === 'ClassStart') continue;
@@ -54,18 +85,21 @@ const TreeModel = (() => {
       state.links.push([a, b, arc ?? null]);
     }
     const root = r.roots.find(c => c.current) || null;
-    state.backgrounds = r.backgrounds || [];
+    state.backgrounds = full.backgrounds || [];
     state.background = root ? state.backgrounds.find(b => !b.ascendancy && b.class === root.class) || null : null;
     state.currentAscend = r.ascend || null;
-    state.bounds = r.bounds;
+    state.bounds = full.bounds;
     state.allocated = r.total.allocated;
     state.version = r.version;
     state.totalNodes = r.total.nodes;
+    state.stamp = r.stamp;
     state.selected = (state.selected && state.byId.get(state.selected.id)) || null;
     state.hovered = null;
     state.preview = null;
     state.loaded = true;
+    state.info.clear();
+    marks.forEach(apply);  // clicks still waiting for the engine stay lit
   }
 
-  return { STYLE, state, isStart, load };
+  return { STYLE, state, isStart, load, mark, unmark };
 })();

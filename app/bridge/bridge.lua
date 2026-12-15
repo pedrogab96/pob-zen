@@ -555,7 +555,13 @@ end
 -- "frame" is the frame art the engine puts on the node (allocated, can allocate, free), in the engine's names.
 -- "group", "orbit", "radius" and "angle" give the arc geometry the engine draws between two nodes of the same group.
 -- "hidden" marks a passive the engine does not draw because what unlocks it is missing (for example, the Oracle ones).
-function commands.tree()
+-- Each reply has a stamp. When the screen sends back the stamp of the last reply (p.have), only the nodes that changed since it come back
+-- (light = true): the art, the links and the other nodes are the same. Any other stamp, or another tree version, gets the whole tree.
+-- Stamps start from the clock, so a restarted engine never repeats a stamp the screen kept.
+local treeSent = { stamp = os.time() * 1000, nodes = {} }
+function commands.tree(p)
+	local light = p.have ~= nil and p.have == treeSent.stamp and build.spec.treeVersion == treeSent.version
+	local sent = {}
 	local nodes, tree = build.spec.nodes, build.spec.tree
 	-- Art as PoB draws it: each piece is centred on x, y, and width and height are half its size.
 	-- Base classes: ringSize (the grey ring), activeSize and activeAngle (the lit ring, turned to the class start, PoB's formula).
@@ -584,17 +590,26 @@ function commands.tree()
 		end
 	end
 	local outNodes, links, roots, bounds = array(), array(), array(), {}
-	local allocatedTotal = 0
+	local allocatedTotal, nodeTotal = 0, 0
 	for _ in pairs(build.spec.allocNodes) do allocatedTotal = allocatedTotal + 1 end
 	for id, n in pairs(nodes) do
 		if n.x then
-			outNodes[#outNodes + 1] = { id = id, name = n.dn, type = n.type, icon = n.icon, x = n.x, y = n.y, allocated = n.alloc == true, ascendancy = n.ascendancyName, weaponSet = n.alloc and n.allocMode ~= 0 and n.allocMode or nil, attribute = n.isAttribute or nil,
+			local node = { id = id, name = n.dn, type = n.type, icon = n.icon, x = n.x, y = n.y, allocated = n.alloc == true, ascendancy = n.ascendancyName, weaponSet = n.alloc and n.allocMode ~= 0 and n.allocMode or nil, attribute = n.isAttribute or nil,
 				cost = n.alloc and 0 or n.path and #pathNodes(n) or nil,
 				hidden = not build.treeTab.viewer:checkUnlockConstraints(build, n) or nil,
 				group = n.group and { x = n.group.x, y = n.group.y } or nil, orbit = n.group and n.o or nil,
 				radius = n.group and tree.orbitRadii[n.o + 1] * tree.scaleImage or nil, angle = n.angle,
 				frame = n.overlay and { allocated = n.overlay.alloc, canAllocate = n.overlay.path, free = n.overlay.unalloc, size = n.size } or nil,
 				jewelRing = jewelRingOf(id, n) }
+			nodeTotal = nodeTotal + 1
+			-- What can change on a node within one tree version (the engine swaps name, icon and frame, never the position).
+			local f, ring = node.frame or {}, node.jewelRing or {}
+			sent[id] = table.concat({ tostring(node.name), tostring(node.icon), tostring(node.allocated), tostring(node.weaponSet), tostring(node.attribute),
+				tostring(node.cost), tostring(node.hidden), tostring(f.allocated), tostring(f.canAllocate), tostring(f.free), tostring(f.size),
+				tostring(ring.outer), tostring(ring.inner) }, "|")
+			if not light or sent[id] ~= treeSent.nodes[id] then outNodes[#outNodes + 1] = node end
+		end
+		if n.x and not light then
 			bounds.minX, bounds.maxX = math.min(bounds.minX or n.x, n.x), math.max(bounds.maxX or n.x, n.x)
 			bounds.minY, bounds.maxY = math.min(bounds.minY or n.y, n.y), math.max(bounds.maxY or n.y, n.y)
 			local seen = {}
@@ -614,8 +629,12 @@ function commands.tree()
 		end
 	end
 	for _, c in pairs(tree.classes) do roots[#roots + 1] = { class = c.name, id = c.startNodeId, current = c.name == build.spec.curClassName } end
-	return { nodes = outNodes, links = links, roots = roots, backgrounds = backgrounds, ascend = build.spec.curAscendClassBaseName, bounds = bounds, version = build.spec.treeVersion,
-		total = { nodes = #outNodes, links = #links, allocated = allocatedTotal } }
+	treeSent.stamp, treeSent.nodes, treeSent.version = treeSent.stamp + 1, sent, build.spec.treeVersion
+	local r = { nodes = outNodes, roots = roots, ascend = build.spec.curAscendClassBaseName, version = build.spec.treeVersion, stamp = treeSent.stamp,
+		total = { nodes = nodeTotal, allocated = allocatedTotal } }
+	if light then r.light = true return r end
+	r.links, r.backgrounds, r.bounds, r.total.links = links, backgrounds, bounds, #links
+	return r
 end
 
 ---------------------------------------------------------------------------
@@ -976,9 +995,16 @@ function commands.passive_attribute(p)
 end
 
 -- The tree commands follow the weapon set mode the screen has selected (p.mode).
+-- A click on the tree sends p.tree = { have = stamp }: the new tree comes back in the same reply (r.tree), so the screen asks once.
 for _, name in ipairs({ "tree", "passive_info", "passive_allocate", "passive_remove" }) do
 	local command = commands[name]
-	commands[name] = function(p) return inMode(p.mode, function() return command(p) end) end
+	commands[name] = function(p)
+		return inMode(p.mode, function()
+			local r = command(p)
+			if p.tree and name ~= "tree" then r.tree = commands.tree({ have = p.tree.have, mode = p.mode }) r.tree.mode = p.mode or 0 end
+			return r
+		end)
+	end
 end
 
 ---------------------------------------------------------------------------

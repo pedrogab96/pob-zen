@@ -68,6 +68,7 @@ const TREE_TEXTS = {
   fitAll: 'Ver tudo', fitAllHint: 'Ver a árvore inteira (tecla 0)',
   canvasLabel: 'Mapa da árvore de passivas. Setas movem, + e - dão zoom, clique numa passiva para ver o nome.',
   loading: 'Desenhando a árvore...',
+  noVideo: 'Não consegui desenhar a árvore: a placa de vídeo deste computador não tem WebGL 2. Atualize o driver (o programa) da placa de vídeo e abra de novo.',
   summary: (drawn, total, allocated, version) => `${drawn} passivas desenhadas de ${total}. Na sua build: ${allocated}. Árvore ${version}.`,
   hint: 'Clique numa passiva para alocar o caminho até ela. Clique numa que já é sua para remover. Passe o mouse para ver o efeito.',
   noName: 'Sem nome', type: 'Tipo', inBuild: 'Na sua build', yes: 'sim', no: 'não', cost: 'Custo', ascendancy: 'Ascendência',

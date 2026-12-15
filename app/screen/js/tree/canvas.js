@@ -1,14 +1,25 @@
 'use strict';
-// Tree part 4: the drawing on the canvas, one layer at a time (bottom up): class portrait, rings, links, node dots, icons, frames,
+// Tree part 5: what the tree looks like, one layer at a time (bottom up): class portrait, rings, links, glow, node dots, icons, frames,
 // search results and the chosen and hovered nodes. Positions, arcs and sizes come from the engine (PoB); the images come from the toolkit (art.js).
+// The layers are built once per tree and stay in the video card (gl.js). Moving, zooming and the mouse do not build them again.
 const TreeCanvas = (() => {
   const canvas = Dom.byId('treeCanvas');
-  const ctx = canvas.getContext('2d');
   const { STYLE, isStart, state } = TreeModel;
+  const { SHAPE } = TreeGl;
   let dpr = 1, frame = 0;
+  let working = TreeGl.init(canvas);
+  let scene = null;    // the layers in the card: { below, above } the hover colours; null when they must be built again
+  let overlay = null;  // the batches that the mouse and the search change: { links, nodes }
 
   // Asks for a drawing only once per frame.
   function requestDraw() { if (!frame) frame = requestAnimationFrame(draw); }
+
+  // The tree or an image changed: the layers are built again in the next drawing.
+  function rebuild() {
+    if (scene) for (const b of [...scene.below, ...scene.above]) b.free();
+    scene = null;
+    requestDraw();
+  }
 
   // Reads the canvas size on screen and sets the resolution (with the screen's pixel density).
   // Setting width or height clears the canvas, so it is set only when the size really changed.
@@ -27,230 +38,189 @@ const TreeCanvas = (() => {
     return { x: n.x * k + x, y: n.y * k + y };
   }
 
-  // One piece of art, centred on the point the engine gives. Width and height are half the size, as PoB stores them.
-  function drawArt(img, bg, view) {
-    if (!img) return;
-    const { k, x, y } = view;
-    const w = 2 * bg.width * k, h = 2 * bg.height * k;
-    const cx = bg.x * k + x, cy = bg.y * k + y;
-    if (!onScreen(cx, cy, Math.max(w, h) / 2, view)) return;
-    ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
-  }
-
-  // The class portrait of the build (with the ascendancy's art, when the build has one), as PoB draws it. Only that class is drawn.
-  function drawPortrait(view) {
-    const root = state.background;
-    if (!root) return;
-    const img = state.currentAscend ? TreeArt.art('ascendancy', state.currentAscend) : TreeArt.art('portrait', root.class);
-    drawArt(img, root, view);
-  }
-
-  // The ring around the tree, centred on the class: the lit one turned to where the class starts, then the grey one on top (PoB's order).
-  function drawRing(view) {
-    const root = state.background;
-    const { base, active } = TreeArt.sheets().ring;
-    if (!root) return;
-    const { k, x, y } = view;
-    const cx = root.x * k + x, cy = root.y * k + y;
-    if (active && root.activeSize && root.activeAngle != null) {
-      const s = root.activeSize * k;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(root.activeAngle);
-      ctx.drawImage(active, -s / 2, -s / 2, s, s);
-      ctx.restore();
+  // ---- pieces: each one adds its numbers to a list, in the order gl.js reads them ----
+  // A colour of the style ('#rrggbb' or 'rgba(...)') as four numbers from 0 to 1.
+  const colorCache = new Map();
+  function rgba(text) {
+    if (!colorCache.has(text)) {
+      const [r, g, b, a = 1] = text[0] === '#' ? [1, 3, 5].map(i => parseInt(text.slice(i, i + 2), 16)) : text.match(/[\d.]+/g).map(Number);
+      colorCache.set(text, [r / 255, g / 255, b / 255, a]);
     }
-    if (base && root.ringSize) {
-      const s = root.ringSize * k;
-      ctx.drawImage(base, cx - s / 2, cy - s / 2, s, s);
-    }
+    return colorCache.get(text);
   }
+  // The same colour with another last number (the opacity, or the "turn grey" of a sprite's tint).
+  const withLast = (color, last) => [...rgba(color).slice(0, 3), last];
 
-  // Ascendancy art, as PoB draws it: the build's one in full colour, the others at half brightness. Some are hidden by PoB's replace rules.
-  function drawAscendancies(view) {
-    const cur = state.currentAscend;
-    for (const bg of state.backgrounds) {
-      if (!bg.ascendancy) continue;
-      if (bg.replaceBy && bg.replaceBy === cur) continue;
-      if (bg.replace && bg.class !== cur) continue;
-      const img = TreeArt.art('ascendancy', bg.class);
-      if (!img) continue;
-      drawArt(bg.class === cur ? img : TreeArt.dimmed(img), bg, view);
+  const WHOLE = [0, 0, 1, 1], PLAIN = [1, 1, 1, 0], DIMMED = [0.5, 0.5, 0.5, 0], GRAY = [0.6, 0.6, 0.6, 1];
+  const addSprite = (list, x, y, halfWidth, halfHeight, { source = WHOLE, tint = PLAIN, angle = 0, cut = 0, hidePx = 0 } = {}) =>
+    list.push(x, y, halfWidth, halfHeight, ...source, ...tint, angle, cut, hidePx);
+  const addShape = (list, shape, { x, y }, radius, color, { minPx = 0, addPx = 0, stroke = 0, strokePx = 0, hidePx = 0 } = {}) =>
+    list.push(x, y, radius, minPx, addPx, stroke, strokePx, hidePx, shape, ...color);
+  const addLine = (list, x1, y1, x2, y2, color, width, widthPx) => list.push(x1, y1, x2, y2, width, widthPx, ...color);
+
+  // An arc, the short way between its two angles, in straight steps. The steps are short enough to look round at the closest zoom.
+  function addArc(list, { cx, cy, r, a1, a2 }, color, width, widthPx) {
+    let turn = a2 - a1;
+    while (turn > Math.PI) turn -= 2 * Math.PI;
+    while (turn < -Math.PI) turn += 2 * Math.PI;
+    const steps = Math.max(1, Math.ceil(Math.abs(turn) * Math.sqrt(r) / 1.4));
+    let x = cx + r * Math.cos(a1), y = cy + r * Math.sin(a1);
+    for (let i = 1; i <= steps; i++) {
+      const a = a1 + turn * i / steps, nx = cx + r * Math.cos(a), ny = cy + r * Math.sin(a);
+      addLine(list, x, y, nx, ny, color, width, widthPx);
+      x = nx; y = ny;
     }
   }
 
   // Same group and same orbit: PoB joins the two nodes with an arc on the orbit, not with a straight line.
-  // The engine gives the angle as x = group.x + sin(angle) * radius and y = group.y - cos(angle) * radius.
-  // On the canvas the angle is the same minus PI/2 (0 on the canvas points right).
-  function sameOrbit(a, b) {
-    return !!(a.group && b.group && a.group.x === b.group.x && a.group.y === b.group.y
-      && a.orbit === b.orbit && a.radius === b.radius && a.angle !== undefined && b.angle !== undefined);
+  // The engine gives the angle as x = group.x + sin(angle) * radius and y = group.y - cos(angle) * radius, so here it is the same minus PI/2.
+  function orbitArc(a, b) {
+    const same = a.group && b.group && a.group.x === b.group.x && a.group.y === b.group.y
+      && a.orbit === b.orbit && a.radius === b.radius && a.angle !== undefined && b.angle !== undefined;
+    return same ? { cx: a.group.x, cy: a.group.y, r: a.radius, a1: a.angle - Math.PI / 2, a2: b.angle - Math.PI / 2 } : null;
   }
-  function addArc(a, b, k, dx, dy) {
-    const cx = a.group.x * k + dx, cy = a.group.y * k + dy, r = a.radius * k;
-    const ia = a.angle - Math.PI / 2, ib = b.angle - Math.PI / 2;
-    let turn = ib - ia; // the short way between the two angles
-    while (turn > Math.PI) turn -= 2 * Math.PI;
-    while (turn < -Math.PI) turn += 2 * Math.PI;
-    ctx.moveTo(cx + r * Math.cos(ia), cy + r * Math.sin(ia));
-    ctx.arc(cx, cy, r, ia, ia + turn, turn < 0);
+
+  // ---- layers that change only with the build ----
+  const layer = (kind, list, image) => TreeGl.batch(kind, image).set(list);
+
+  // One piece of art, centred on the point the engine gives. Width and height are half the size, as PoB stores them.
+  function artLayer(image, { x, y }, halfWidth, halfHeight, options) {
+    const list = [];
+    addSprite(list, x, y, halfWidth, halfHeight, options);
+    return layer('sprite', list, image);
+  }
+
+  // The class portrait of the build (with the ascendancy's art, when the build has one), as PoB draws it. Only that class is drawn.
+  // Then the ring around it: the lit one turned to where the class starts, and the grey one on top (PoB's order).
+  function centreLayers() {
+    const root = state.background;
+    if (!root) return [];
+    const { base, active } = TreeArt.sheets().ring;
+    const image = state.currentAscend ? TreeArt.art('ascendancy', state.currentAscend) : TreeArt.art('portrait', root.class);
+    return [
+      image && artLayer(image, root, root.width, root.height),
+      active && root.activeSize && root.activeAngle != null && artLayer(active, root, root.activeSize / 2, root.activeSize / 2, { angle: root.activeAngle }),
+      base && root.ringSize && artLayer(base, root, root.ringSize / 2, root.ringSize / 2),
+    ].filter(Boolean);
+  }
+
+  // Ascendancy art, as PoB draws it: the build's one in full colour, the others at half brightness. Some are hidden by PoB's replace rules.
+  function ascendancyLayers() {
+    const cur = state.currentAscend, layers = [];
+    for (const bg of state.backgrounds) {
+      if (!bg.ascendancy) continue;
+      if (bg.replaceBy && bg.replaceBy === cur) continue;
+      if (bg.replace && bg.class !== cur) continue;
+      const image = TreeArt.art('ascendancy', bg.class);
+      if (image) layers.push(artLayer(image, bg, bg.width, bg.height, { tint: bg.class === cur ? PLAIN : DIMMED }));
+    }
+    return layers;
+  }
+
+  // Jewel rings: the area each socketed jewel with a radius affects, as PoB sizes it (the engine gives the radius).
+  // Like PoB's shaded ring: a soft band that gets brighter toward the edge, with a thin light rim.
+  function jewelRings() {
+    const list = [], rim = rgba('rgba(200, 232, 255, 0.85)');
+    for (const n of state.nodes) {
+      if (!n.jewelRing) continue;
+      const { outer, inner } = n.jewelRing, line = { stroke: outer * 0.012, strokePx: 1.5 };
+      addShape(list, SHAPE.jewelBand, n, outer, rim, { stroke: outer * 0.78 });
+      addShape(list, SHAPE.ring, n, outer, rim, line);
+      if (inner > 0) addShape(list, SHAPE.ring, n, inner, rim, line);
+    }
+    return list;
   }
 
   // Links: first the free ones, then the ones the build uses (drawn on top, thicker). A link between two nodes of a
   // weapon set takes that set's colour, as PoB does. Ascendancy links have their own style.
-  function drawLinks({ k, x, y }) {
-    const batches = new Map(); // colour -> { used, list }
+  function links() {
+    const free = [], taken = [];
     for (const [a, b, arc] of state.links) {
       if (a.ascendancy) continue;
       // Two nodes of different weapon sets are not joined, as in PoB.
       const used = a.allocated && b.allocated && (!a.weaponSet || !b.weaponSet || a.weaponSet === b.weaponSet);
       const set = used ? (a.weaponSet || b.weaponSet) : 0;
-      const color = STYLE.color.weaponSet[set] || (used ? STYLE.color.linkAllocated : STYLE.color.linkFree);
-      if (!batches.has(color)) batches.set(color, { used, list: [] });
-      batches.get(color).list.push([a, b, arc]);
+      const color = rgba(STYLE.color.weaponSet[set] || (used ? STYLE.color.linkAllocated : STYLE.color.linkFree));
+      const list = used ? taken : free, widthPx = used ? 2 : 1;
+      // The arc the engine gives (PoB's BuildConnector); without one PoB draws a straight line.
+      if (arc) addArc(list, arc, color, 0, widthPx);
+      else addLine(list, a.x, a.y, b.x, b.y, color, 0, widthPx);
     }
-    const ordered = [...batches].sort((p, q) => Number(p[1].used) - Number(q[1].used));
-    for (const [color, { used, list }] of ordered) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = used ? 2 : 1;
-      ctx.beginPath();
-      for (const [a, b, arc] of list) {
-        // The arc the engine gives (PoB's BuildConnector); without one PoB draws a straight line.
-        if (arc) { addEngineArc(arc, k, x, y); continue; }
-        ctx.moveTo(a.x * k + x, a.y * k + y);
-        ctx.lineTo(b.x * k + x, b.y * k + y);
-      }
-      ctx.stroke();
-    }
-  }
-
-  // The arc the engine computed for a link with an orbit (PoB's BuildConnector), drawn the short way between the two nodes.
-  function addEngineArc(arc, k, x, y) {
-    let turn = arc.a2 - arc.a1;
-    while (turn > Math.PI) turn -= 2 * Math.PI;
-    while (turn < -Math.PI) turn += 2 * Math.PI;
-    const cx = arc.cx * k + x, cy = arc.cy * k + y, r = arc.r * k;
-    ctx.moveTo(cx + r * Math.cos(arc.a1), cy + r * Math.sin(arc.a1));
-    ctx.arc(cx, cy, r, arc.a1, arc.a1 + turn, turn < 0);
+    return free.concat(taken);
   }
 
   // Ascendancy lines, as PoB draws them: a link is gold when both of its nodes are allocated, black otherwise (PoB's connector state "Active").
   // Straight links are thin lines; links on an orbit are arcs. Thicker as the tree is zoomed in.
-  // Only the build's ascendancy is in full colour; the others are faded.
-  function drawAscendLinks({ k, x, y }) {
-    const cur = state.currentAscend;
-    const lineWidth = Math.max(1, 5 * k), arcWidth = Math.max(1.2, 6 * k);
-    const passes = [
-      [false, STYLE.color.ascendLineFaded, STYLE.color.ascendArcFaded],
-      [true, STYLE.color.ascendLine, STYLE.color.ascendArc],
-    ];
-    for (const [current, lineColor, arcColor] of passes) {
-      const mine = a => !!a.ascendancy && (a.ascendancy === cur) === current;
-      for (const active of [false, true]) {
-        const sameState = (a, b) => !!(a.allocated && b.allocated) === active;
-        // Straight links: arc null and not on a shared orbit. PoB draws a straight line when the engine gives no arc.
-        ctx.strokeStyle = active ? arcColor : lineColor;
-        ctx.lineWidth = lineWidth;
-        ctx.beginPath();
-        for (const [a, b, arc] of state.links) {
-          if (!mine(a) || !sameState(a, b) || arc !== null || sameOrbit(a, b)) continue;
-          ctx.moveTo(a.x * k + x, a.y * k + y);
-          ctx.lineTo(b.x * k + x, b.y * k + y);
-        }
-        ctx.stroke();
-        // Arcs: the engine's arc, or a shared-orbit arc when the engine gives none.
-        ctx.lineWidth = arcWidth;
-        ctx.beginPath();
-        for (const [a, b, arc] of state.links) {
-          if (!mine(a) || !sameState(a, b)) continue;
-          if (arc) addEngineArc(arc, k, x, y);
-          else if (arc === null && sameOrbit(a, b)) addArc(a, b, k, x, y);
-        }
-        ctx.stroke();
-      }
+  // Only the build's ascendancy is in full colour; the others are faded, and stay below.
+  function ascendancyLinks() {
+    const { ascendLine, ascendArc, ascendLineFaded, ascendArcFaded } = STYLE.color;
+    const order = [[], [], [], []];
+    for (const [a, b, arc] of state.links) {
+      if (!a.ascendancy) continue;
+      const mine = a.ascendancy === state.currentAscend, active = !!(a.allocated && b.allocated);
+      const color = rgba(mine ? (active ? ascendArc : ascendLine) : (active ? ascendArcFaded : ascendLineFaded));
+      const list = order[(mine ? 2 : 0) + (active ? 1 : 0)], round = arc || orbitArc(a, b);
+      if (round) addArc(list, round, color, 6, 1.2);
+      else addLine(list, a.x, a.y, b.x, b.y, color, 5, 1);
     }
+    return order.flat();
   }
 
-  // Jewel rings: the area each socketed jewel with a radius affects, as PoB sizes it (the engine gives the radius).
-  // Like PoB's shaded ring: a soft band that gets brighter toward the edge, with a thin light rim.
-  function drawJewelRings({ k, x, y }) {
-    for (const n of state.nodes) {
-      const r = n.jewelRing;
-      if (!r) continue;
-      const px = n.x * k + x, py = n.y * k + y;
-      const R = r.outer * k;
-      const band = ctx.createRadialGradient(px, py, R * 0.78, px, py, R);
-      band.addColorStop(0, 'rgba(120, 180, 255, 0)');
-      band.addColorStop(0.6, 'rgba(120, 180, 255, 0.16)');
-      band.addColorStop(0.92, 'rgba(150, 200, 255, 0.34)');
-      band.addColorStop(1, 'rgba(190, 225, 255, 0.6)');
-      ctx.beginPath();
-      ctx.arc(px, py, R, 0, Math.PI * 2);
-      ctx.fillStyle = band;
-      ctx.fill();
-      ctx.lineWidth = Math.max(1.5, R * 0.012);
-      ctx.strokeStyle = 'rgba(200, 232, 255, 0.85)';
-      ctx.stroke();
-      if (r.inner > 0) {
-        ctx.beginPath();
-        ctx.arc(px, py, r.inner * k, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
+  // Size of a node's art in the tree: the engine's frame size (PoB's own).
+  // Ascendancy nodes are drawn smaller, as PoB shows them (a round icon with a thin rim).
+  function artSize(n) {
+    const s = 2 * (n.frame?.size ?? STYLE.size[n.type] ?? 30);
+    return n.ascendancy && n.type !== 'AscendClassStart' ? s * 0.55 : s;
   }
+  const dotPx = n => STYLE.radius[n.type] ?? 2.5;
 
   // Glow behind the taken passives, as PoB shows them: stronger for notables and keystones.
-  function drawGlow(view) {
-    const { k, x, y } = view;
+  // The notables and keystones that are not taken keep a faint haze, as in PoB.
+  function glow() {
+    const list = [];
     for (const n of state.nodes) {
       if (isStart(n) || n.type === 'Socket' || n.ascendancy) continue;
       const strong = n.type === 'Notable' || n.type === 'Keystone';
-      // Taken passives glow; the notables and keystones that are not taken keep a faint haze, as in PoB.
       if (!n.allocated && !strong) continue;
-      const s = artSize(n, k);
-      if (s < (n.allocated ? 4 : 8)) continue;
-      const px = n.x * k + x, py = n.y * k + y;
-      if (!onScreen(px, py, s * 2, view)) continue;
-      const [r, gr, b] = TreeArt.iconColor(n) || [255, 210, 110];
-      const R = s * (strong ? 1.25 : 0.8);
+      const s = artSize(n), grow = strong ? 1.25 : 0.8;
+      const [r, g, b] = TreeArt.iconColor(n) || [255, 210, 110];
       const alpha = n.allocated ? (strong ? 0.3 : 0.16) : 0.09;
-      const g = ctx.createRadialGradient(px, py, s * 0.25, px, py, R);
-      g.addColorStop(0, `rgba(${r}, ${gr}, ${b}, ${alpha})`);
-      g.addColorStop(0.55, `rgba(${r}, ${gr}, ${b}, ${alpha * 0.45})`);
-      g.addColorStop(1, `rgba(${r}, ${gr}, ${b}, 0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(px, py, R, 0, Math.PI * 2);
-      ctx.fill();
+      addShape(list, SHAPE.glow, n, s * grow, [r / 255, g / 255, b / 255, alpha], { stroke: s * 0.25, hidePx: (n.allocated ? 4 : 8) * grow });
     }
+    return list;
   }
 
-  // Dots: one path per colour. They show under the art, and alone when the art is too small to see.
+  // Dots show under the art, and alone when the art is too small to see. The taken ones are on top.
   // The class start nodes get no dot: PoB draws them with the centre art, not as dots.
-  function drawDots({ k, x, y }) {
-    const groups = [
-      [STYLE.color.free, n => !n.allocated && !isStart(n)],
-      [STYLE.color.allocated, n => n.allocated && !isStart(n)],
-    ];
-    for (const [color, belongs] of groups) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      for (const n of state.nodes) {
-        if (!belongs(n)) continue;
-        const r = STYLE.radius[n.type] ?? 2.5;
-        const px = n.x * k + x, py = n.y * k + y;
-        ctx.moveTo(px + r, py);
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-      }
-      ctx.fill();
+  function dots() {
+    const free = [], taken = [];
+    for (const n of state.nodes) {
+      if (!isStart(n)) addShape(n.allocated ? taken : free, SHAPE.disc, n, 0, rgba(n.allocated ? STYLE.color.allocated : STYLE.color.free), { minPx: dotPx(n) });
     }
+    return free.concat(taken);
   }
 
-  // Size of a node's art on the screen: the engine's frame size (PoB's own), on the current zoom.
-  // Ascendancy nodes are drawn smaller, as PoB shows them (a round icon with a thin rim).
-  function artSize(n, k) {
-    const s = 2 * (n.frame?.size ?? STYLE.size[n.type] ?? 30) * k;
-    return n.ascendancy && n.type !== 'AscendClassStart' ? s * 0.55 : s;
+  // Corners of a sprite in its sheet, from 0 to 1.
+  const corners = (rect, sheet) => [rect.x / sheet.width, rect.y / sheet.height, (rect.x + rect.w) / sheet.width, (rect.y + rect.h) / sheet.height];
+
+  // Share of the frame's width that the hole of the ring takes: the icon is drawn at this size.
+  const ICON_IN_RING = 0.74;
+  // Art narrower than this on the screen is not drawn: the dot is enough.
+  const ART_PX = 1.5;
+
+  // Icons: from the toolkit sheet, cut to a circle that fits inside the ring. In colour only when taken (PoB: the taken passives stand out
+  // from the rest), and for the build's ascendancy only.
+  function icons(sheet) {
+    const list = [];
+    for (const n of state.nodes) {
+      // PoB draws no icon on the start nodes; the generic damage icon the engine gives them is the red flame.
+      const rect = !isStart(n) && TreeArt.icon(n);
+      if (!rect) continue;
+      const lit = n.allocated && (!n.ascendancy || n.ascendancy === state.currentAscend);
+      const share = n.ascendancy ? 1 : ICON_IN_RING, half = artSize(n) * share / 2;
+      addSprite(list, n.x, n.y, half, half, { source: corners(rect, sheet), tint: lit ? PLAIN : GRAY, cut: n.ascendancy ? 0.9 : 0.98, hidePx: ART_PX * share });
+    }
+    return list;
   }
 
   // Frame name of a node now: allocated, can be allocated (the build has a path to it), or free. The names come from the engine.
@@ -272,181 +242,107 @@ const TreeCanvas = (() => {
     return names[n.type]?.[state] ?? null;
   }
 
-  // Share of the frame's width that the hole of the ring takes: the icon is drawn at this size.
-  const ICON_IN_RING = 0.74;
-
-  function onScreen(px, py, s, view) {
-    return px >= -s && py >= -s && px <= view.width + s && py <= view.height + s;
-  }
-
-  // Icons: from the toolkit sheet. Ascendancy icons are in colour for the build's ascendancy only, and clipped to a circle.
-  // Other nodes follow the build: in colour when taken, dimmed when not.
-  function drawIcons(view) {
-    const { skills, gray } = TreeArt.sheets();
-    if (!skills) return;
-    const { k, x, y } = view;
+  // Frames: the ring around the icon, in the state of the node. The passives of a weapon set have the set's colour, as PoB tints them.
+  function frames(sheet) {
+    const list = [];
     for (const n of state.nodes) {
-      // PoB draws no icon on the start nodes; the generic damage icon the engine gives them is the red flame.
-      if (n.type === 'ClassStart' || n.type === 'AscendClassStart') continue;
-      const rect = TreeArt.icon(n);
+      const rect = !n.ascendancy && TreeArt.frame(frameNameOf(n));
       if (!rect) continue;
-      const s = artSize(n, k);
-      if (s < 1.5) continue;
-      const px = n.x * k + x, py = n.y * k + y;
-      if (!onScreen(px, py, s, view)) continue;
-      // In colour only when taken (PoB: the taken passives stand out from the rest).
-      const lit = n.ascendancy ? n.ascendancy === state.currentAscend && !!n.allocated : n.allocated;
-      // The icon fits inside the ring: smaller than the frame, and cut to a circle.
-      const d = n.ascendancy ? s : s * ICON_IN_RING;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(px, py, d / 2 * (n.ascendancy ? 0.9 : 0.98), 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(lit ? skills : gray, rect.x, rect.y, rect.w, rect.h, px - d / 2, py - d / 2, d, d);
-      ctx.restore();
+      const half = artSize(n) / 2, tint = n.weaponSet ? withLast(STYLE.color.weaponSet[n.weaponSet], 0) : PLAIN;
+      addSprite(list, n.x, n.y, half, half * rect.h / rect.w, { source: corners(rect, sheet), tint, hidePx: ART_PX });
     }
+    return list;
   }
 
-  // The gold diamond on an ascendancy's start node, as PoB shows it.
-  function drawStartMark(px, py, s, n) {
-    const r = s / 2 * 0.5;
-    const cur = n.ascendancy === state.currentAscend;
-    ctx.beginPath();
-    ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py); ctx.closePath();
-    ctx.fillStyle = cur ? STYLE.color.startFill : STYLE.color.startFillFaded;
-    ctx.fill();
-    ctx.strokeStyle = cur ? STYLE.color.rim : STYLE.color.rimFaded;
-    ctx.lineWidth = Math.max(1.2, r * 0.18);
-    ctx.stroke();
-  }
-
-  // The bezel around an ascendancy node, as PoB draws it: a dark edge and a gold band.
-  // The taken nodes have the bright gold; the others, and the other ascendancies, a faded one.
-  function drawRim(px, py, s, n) {
-    const taken = n.ascendancy === state.currentAscend && !!n.allocated;
-    ctx.lineWidth = Math.max(1.5, s * 0.1);
-    ctx.strokeStyle = STYLE.color.rimDark;
-    ctx.beginPath();
-    ctx.arc(px, py, s / 2 * 0.96, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.lineWidth = Math.max(1, s * 0.08);
-    ctx.strokeStyle = taken ? STYLE.color.rim : STYLE.color.rimFaded;
-    ctx.beginPath();
-    ctx.arc(px, py, s / 2 * 0.88, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Frames: the ring around the icon, in the state of the node. Ascendancy nodes get a rim, and their start a diamond.
-  function drawFrames(view) {
-    const { frame: sheet } = TreeArt.sheets();
-    const { k, x, y } = view;
+  // Ascendancy nodes get a bezel, as PoB draws it: a dark edge and a gold band, bright when taken and faded otherwise.
+  // Their start gets a gold diamond.
+  function ascendancyRims() {
+    const list = [], { rim, rimFaded, rimDark, startFill, startFillFaded } = STYLE.color;
     for (const n of state.nodes) {
-      const s = artSize(n, k);
-      if (s < 1.5) continue;
-      const px = n.x * k + x, py = n.y * k + y;
-      if (!onScreen(px, py, s, view)) continue;
-      if (n.type === 'AscendClassStart') { drawStartMark(px, py, s, n); continue; }
-      if (n.ascendancy) { drawRim(px, py, s, n); continue; }
-      const rect = sheet && TreeArt.frame(frameNameOf(n));
-      if (!rect) continue;
-      const h = s * rect.h / rect.w;
-      const source = n.weaponSet ? TreeArt.tinted(sheet, STYLE.color.weaponSet[n.weaponSet]) : sheet;
-      ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, px - s / 2, py - h / 2, s, h);
+      if (!n.ascendancy) continue;
+      const s = artSize(n), cur = n.ascendancy === state.currentAscend;
+      if (n.type === 'AscendClassStart') {
+        addShape(list, SHAPE.diamond, n, s / 4, rgba(cur ? startFill : startFillFaded), { hidePx: ART_PX / 4 });
+        addShape(list, SHAPE.diamondEdge, n, s / 4, rgba(cur ? rim : rimFaded), { stroke: s * 0.045, strokePx: 1.2, hidePx: ART_PX / 4 });
+        continue;
+      }
+      addShape(list, SHAPE.ring, n, s * 0.48, rgba(rimDark), { stroke: s * 0.1, strokePx: 1.5, hidePx: ART_PX * 0.48 });
+      addShape(list, SHAPE.ring, n, s * 0.44, rgba(cur && n.allocated ? rim : rimFaded), { stroke: s * 0.08, strokePx: 1, hidePx: ART_PX * 0.44 });
     }
+    return list;
   }
 
+  // All the layers, bottom up. The colours of the hovered path go between the links and the nodes.
+  function buildScene() {
+    const { skills, frame: frameSheet } = TreeArt.sheets();
+    scene = {
+      below: [...centreLayers(), ...ascendancyLayers(), layer('shape', jewelRings()), layer('line', links()), layer('line', ascendancyLinks())],
+      above: [
+        layer('shape', glow()), layer('shape', dots()),
+        skills && layer('sprite', icons(skills), skills),
+        frameSheet && layer('sprite', frames(frameSheet), frameSheet),
+        layer('shape', ascendancyRims()),
+      ].filter(Boolean),
+    };
+  }
+
+  // ---- layers of the mouse and the search ----
   // Hover preview, as PoB colours it: green for the path to an unallocated node, red for the nodes an allocated one holds up.
-  // A link is coloured when both ends are in the set (the hovered node counts as part of it) and one end is in it.
   // With a weapon set chosen, the path takes that set's colour, as in PoB.
-  const pathColor = () => state.mode ? hexToRgba(STYLE.color.weaponSet[state.mode], 0.95) : 'rgba(90, 255, 120, 0.95)';
-  const hexToRgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
-  function drawPreviewLinks({ k, x, y }) {
+  function previewSets() {
     const p = state.preview;
-    if (!p) return;
-    for (const [set, color] of [[p.green, pathColor()], [p.red, 'rgba(255, 70, 60, 0.95)']]) {
-      const inSet = id => id === p.id || set.has(id);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(2, 3 * k);
-      ctx.beginPath();
+    if (!p) return [];
+    const path = state.mode ? withLast(STYLE.color.weaponSet[state.mode], 0.95) : rgba('rgba(90, 255, 120, 0.95)');
+    return [[p.green, path], [p.red, rgba('rgba(255, 70, 60, 0.95)')]];
+  }
+
+  // A link is coloured when both ends are in the set (the hovered node counts as part of it) and one end is in it.
+  function previewLinks() {
+    const list = [];
+    for (const [set, color] of previewSets()) {
+      const inSet = id => id === state.preview.id || set.has(id);
       for (const [a, b, arc] of state.links) {
         if (!(inSet(a.id) && inSet(b.id)) || !(set.has(a.id) || set.has(b.id))) continue;
-        if (arc) addEngineArc(arc, k, x, y);
-        else if (sameOrbit(a, b)) addArc(a, b, k, x, y);
-        else { ctx.moveTo(a.x * k + x, a.y * k + y); ctx.lineTo(b.x * k + x, b.y * k + y); }
+        const round = arc || orbitArc(a, b);
+        if (round) addArc(list, round, color, 3, 2);
+        else addLine(list, a.x, a.y, b.x, b.y, color, 3, 2);
       }
-      ctx.stroke();
     }
+    return list;
   }
 
-  function drawPreviewNodes({ k, x, y }) {
-    const p = state.preview;
-    if (!p) return;
-    for (const [set, color] of [[p.green, pathColor()], [p.red, 'rgba(255, 70, 60, 0.95)']]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (const n of state.nodes) {
-        if (!set.has(n.id)) continue;
-        const r = Math.max(STYLE.radius[n.type] ?? 2.5, artSize(n, k) / 2) + 2;
-        ctx.moveTo(n.x * k + x + r, n.y * k + y);
-        ctx.arc(n.x * k + x, n.y * k + y, r, 0, Math.PI * 2);
-      }
-      ctx.stroke();
-    }
-  }
-
-  // Circle around each node the search found.
-  function drawFound({ k, x, y }) {
-    if (!state.searchIds) return;
-    ctx.strokeStyle = STYLE.color.found;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (const n of state.nodes) {
-      if (!state.searchIds.has(n.id)) continue;
-      const r = Math.max(STYLE.radius[n.type] ?? 2.5, artSize(n, k) / 2) + 3;
-      ctx.moveTo(n.x * k + x + r, n.y * k + y);
-      ctx.arc(n.x * k + x, n.y * k + y, r, 0, Math.PI * 2);
-    }
-    ctx.stroke();
-  }
-
-  // Circle around the chosen node (clicked) and the hovered one.
-  function drawMarks({ k, x, y }) {
-    for (const [n, color, width] of [[state.hovered, STYLE.color.chosen, 1.5], [state.selected, STYLE.color.chosen, 2]]) {
-      if (!n) continue;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      const r = Math.max(STYLE.radius[n.type] ?? 2.5, artSize(n, k) / 2) + 4;
-      ctx.arc(n.x * k + x, n.y * k + y, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+  // Circles around nodes: the hovered path, the nodes the search found, and the hovered and the clicked ones.
+  function marks() {
+    const list = [];
+    const circle = (n, color, addPx, strokePx) => n && addShape(list, SHAPE.ring, n, artSize(n) / 2, color, { minPx: dotPx(n), addPx, strokePx });
+    for (const [set, color] of previewSets()) for (const id of set) circle(state.byId.get(id), color, 2, 2);
+    for (const id of state.searchIds ?? []) circle(state.byId.get(id), rgba(STYLE.color.found), 3, 2);
+    circle(state.hovered, rgba(STYLE.color.chosen), 4, 1.5);
+    circle(state.selected, rgba(STYLE.color.chosen), 4, 2);
+    return list;
   }
 
   function draw() {
+    cancelAnimationFrame(frame);
     frame = 0;
-    const { width: W, height: H } = TreeViewport.size();
-    if (!W || !H || !state.loaded) return;
+    const { width, height } = TreeViewport.size();
+    if (!working || !width || !height || !state.loaded) return;
     if (TreeViewport.isFitNeeded()) TreeViewport.fitAll();
-    const { k, x, y } = TreeViewport.v;
-    const view = { k, x, y, width: W, height: H };
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    drawPortrait(view);
-    drawRing(view);
-    drawAscendancies(view);
-    drawJewelRings(view);
-    drawLinks(view);
-    drawAscendLinks(view);
-    drawPreviewLinks(view);
-    drawGlow(view);
-    drawDots(view);
-    drawIcons(view);
-    drawFrames(view);
-    drawPreviewNodes(view);
-    drawFound(view);
-    drawMarks(view);
+    if (!scene) buildScene();
+    overlay ??= { links: TreeGl.batch('line'), nodes: TreeGl.batch('shape') };
+    overlay.links.set(previewLinks());
+    overlay.nodes.set(marks());
+    TreeGl.draw([...scene.below, overlay.links, ...scene.above, overlay.nodes], { ...TreeViewport.v, width, height }, dpr);
   }
 
-  return { requestDraw, drawNow: draw, measure, screenOf, canvas };
+  // The video card can restart (driver update, sleep). What it kept is lost, so the images are loaded and the layers built again.
+  canvas.addEventListener('webglcontextlost', ev => { ev.preventDefault(); working = false; });
+  canvas.addEventListener('webglcontextrestored', () => {
+    working = TreeGl.init(canvas);
+    scene = overlay = null;
+    TreeArt.init(rebuild);
+  });
+  if (!working) canvas.replaceWith(Dom.h('p', { class: 'worse' }, TREE_TEXTS.noVideo));
+
+  return { requestDraw, rebuild, drawNow: draw, measure, screenOf, canvas };
 })();

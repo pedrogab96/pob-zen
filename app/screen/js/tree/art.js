@@ -1,12 +1,12 @@
 'use strict';
 // Tree part 2: the images. All of them come from the poe2-toolkit, converted to WebP in tree/toolkit (tools/convert-toolkit-tree.py):
 // the passive icons (one sheet, with an index), the node frames (one sheet, with an index), the class portraits and the rings.
+// Each image is { bitmap, width, height }: the video card (gl.js) takes the bitmap once and frees it, and the size stays.
 // Each image that arrives asks for a new drawing. Nothing here draws on the screen.
 const TreeArt = (() => {
   const BASE = 'tree/toolkit/';
   const art = {
-    skills: null,   // icons, in colour
-    gray: null,     // the same icons, dimmed: the nodes the build does not have
+    skills: null,   // passive icons
     frame: null,    // node frames
     ring: { base: null, active: null },
   };
@@ -15,13 +15,12 @@ const TreeArt = (() => {
   const portraits = new Map();               // class name -> image (or null while loading / missing)
   let redraw = () => {};
 
-  function load(file) {
-    return new Promise((ok, fail) => {
-      const img = new Image();
-      img.onload = () => { redraw(); ok(img); };
-      img.onerror = () => fail(new Error('Imagem da árvore não carregou: ' + file));
-      img.src = BASE + file;
-    });
+  // Reads an image outside the main thread, so the window does not stop while it opens.
+  async function load(file) {
+    const r = await fetch(BASE + file);
+    if (!r.ok) throw new Error('Imagem da árvore não carregou: ' + file);
+    const bitmap = await createImageBitmap(await r.blob());
+    return { bitmap, width: bitmap.width, height: bitmap.height };
   }
 
   // The sheet names its icons "kind:Art/.../Name.dds"; tree 1.0 writes the same icons as ".png". The key ignores the extension and the case.
@@ -33,19 +32,11 @@ const TreeArt = (() => {
     return (await r.json()).frames;
   }
 
-  // A copy of the icon sheet, darker and in grey: the nodes the build does not have use it.
-  function grayCopy(img) {
-    const c = document.createElement('canvas');
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const g = c.getContext('2d');
-    g.filter = 'grayscale(1) brightness(0.6)';
-    g.drawImage(img, 0, 0);
-    return c;
-  }
-
   async function init(onImage) {
     redraw = onImage;
+    // After the video card restarts the images are loaded again: the old ones have no bitmap any more.
+    Object.assign(art, { skills: null, frame: null, ring: { base: null, active: null } });
+    portraits.clear();
     try {
       const [skillsIndex, frameIndex, skills, frame, ringBase, ringActive] = await Promise.all([
         readIndex('skills.json'), readIndex('frame.json'),
@@ -57,7 +48,7 @@ const TreeArt = (() => {
       }));
       index.frame = frameIndex;
       art.skills = skills;
-      art.gray = grayCopy(skills);
+      small = smallCopy(skills);
       art.frame = frame;
       art.ring = { base: ringBase, active: ringActive };
       redraw();
@@ -82,31 +73,40 @@ const TreeArt = (() => {
     return rect;
   }
 
+  // The pixels of the icon sheet at an eighth of its size, read only once: enough to know the colour of each icon.
+  const SMALL = 8;
+  let small = null;
+  function smallCopy({ bitmap, width, height }) {
+    const c = new OffscreenCanvas(Math.ceil(width / SMALL), Math.ceil(height / SMALL));
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bitmap, 0, 0, width / SMALL, height / SMALL);
+    return g.getImageData(0, 0, c.width, c.height);
+  }
+
   // The main colour of a node's icon, [r, g, b], for its glow: the average of the icon's pixels weighted by how colourful and bright they are.
   const colorCache = new Map();
   function iconColor(n) {
     const rect = icon(n);
-    if (!rect || !art.skills) return null;
-    const key = rect.x + ',' + rect.y;
-    if (colorCache.has(key)) return colorCache.get(key);
-    const size = 8, c = document.createElement('canvas');
-    c.width = c.height = size;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(art.skills, rect.x, rect.y, rect.w, rect.h, 0, 0, size, size);
-    const px = g.getImageData(0, 0, size, size).data;
-    let r = 0, gr = 0, b = 0, wsum = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      const max = Math.max(px[i], px[i + 1], px[i + 2]), min = Math.min(px[i], px[i + 1], px[i + 2]);
-      const w = px[i + 3] / 255 * (max - min + 20) * (max + 20);
-      r += px[i] * w; gr += px[i + 1] * w; b += px[i + 2] * w; wsum += w;
+    if (!rect || !small) return null;
+    if (colorCache.has(rect)) return colorCache.get(rect);
+    const px = small.data;
+    let r = 0, g = 0, b = 0, sum = 0;
+    for (let y = Math.ceil(rect.y / SMALL); y < Math.floor((rect.y + rect.h) / SMALL); y++) {
+      for (let x = Math.ceil(rect.x / SMALL); x < Math.floor((rect.x + rect.w) / SMALL); x++) {
+        const i = (y * small.width + x) * 4;
+        const max = Math.max(px[i], px[i + 1], px[i + 2]), min = Math.min(px[i], px[i + 1], px[i + 2]);
+        const w = px[i + 3] / 255 * (max - min + 20) * (max + 20);
+        r += px[i] * w; g += px[i + 1] * w; b += px[i + 2] * w; sum += w;
+      }
     }
-    let col = wsum ? [r / wsum, gr / wsum, b / wsum] : null;
-    if (col) { // brighten, so a dark icon still glows
-      const top = Math.max(...col) || 1, f = 235 / top;
-      col = col.map(v => Math.min(255, Math.round(v * f)));
+    let color = sum ? [r / sum, g / sum, b / sum] : null;
+    if (color) { // brighten, so a dark icon still glows
+      const f = 235 / (Math.max(...color) || 1);
+      color = color.map(v => Math.min(255, Math.round(v * f)));
     }
-    colorCache.set(key, col);
-    return col;
+    colorCache.set(rect, color);
+    return color;
   }
 
   // The rectangle of a node frame in its sheet, by the name the engine gives (for example "NotableFrameAllocated").
@@ -122,47 +122,13 @@ const TreeArt = (() => {
     if (!portraits.has(key)) {
       portraits.set(key, null);
       const file = kind + '-' + name.toLowerCase().replace(/ /g, '-') + '.webp';
-      load(file).then(img => portraits.set(key, img), () => {});
+      load(file).then(image => { portraits.set(key, image); redraw(); }, () => {});
     }
     return portraits.get(key);
   }
 
-  // The same art at half brightness, as PoB draws the ascendancies that are not the build's.
-  const dimmedCache = new WeakMap();
-  function dimmed(img) {
-    if (!dimmedCache.has(img)) {
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const g = c.getContext('2d');
-      g.filter = 'brightness(0.5)';
-      g.drawImage(img, 0, 0);
-      dimmedCache.set(img, c);
-    }
-    return dimmedCache.get(img);
-  }
-
-  // The frame sheet multiplied by a colour, as PoB tints the frames of weapon set passives.
-  const tintedCache = new Map();
-  function tinted(img, color) {
-    if (!tintedCache.has(color)) {
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const g = c.getContext('2d');
-      g.drawImage(img, 0, 0);
-      g.globalCompositeOperation = 'multiply';
-      g.fillStyle = color;
-      g.fillRect(0, 0, c.width, c.height);
-      g.globalCompositeOperation = 'destination-in';
-      g.drawImage(img, 0, 0);
-      tintedCache.set(color, c);
-    }
-    return tintedCache.get(color);
-  }
-
   return {
-    init, tinted, icon, iconColor, frame, art: artOf, dimmed,
+    init, icon, iconColor, frame, art: artOf,
     sheets: () => art,
     ready: () => !!art.skills,
   };

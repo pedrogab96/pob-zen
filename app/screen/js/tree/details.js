@@ -1,5 +1,5 @@
 'use strict';
-// Tree part 5: the card of the clicked node (name, type, whether it is in the build and what it costs), with the Add and Remove buttons.
+// Tree part 6: the card of the clicked node (name, type, whether it is in the build and what it costs), with the Add and Remove buttons.
 // Attribute passives (and passives with one on the way) ask which attribute they give, as PoB does.
 const TreeDetails = (() => {
   const box = Dom.byId('treeDetail');
@@ -8,7 +8,8 @@ const TreeDetails = (() => {
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   const hint = text => Object.assign(el('p', text), { className: 'hint' });
 
-  function show(n) {
+  // Marks the node and shows its card at once, with what the tree already knows.
+  function select(n) {
     state.selected = n;
     TreeCanvas.requestDraw();
     if (!n) {
@@ -16,7 +17,12 @@ const TreeDetails = (() => {
       return;
     }
     render(n, null);
-    if (n.allocated || n.cost !== undefined) {
+  }
+
+  // The same card, and then the engine's details (which attributes it can give).
+  function show(n) {
+    select(n);
+    if (n && (n.allocated || n.cost !== undefined)) {
       Engine.request('passive_info', { id: n.id, mode: state.mode }, { quiet: true }).then(info => {
         if (state.selected === n) render(n, info);
       }, () => {});  // without the details the card keeps the plain buttons
@@ -61,11 +67,32 @@ const TreeDetails = (() => {
 
   // A click on the map does what PoB's click does: it allocates the passive (and the path to it), or removes one the build has.
   // An attribute passive has to be told which attribute it gives, so its card stays open with the choice.
+  // The passive lights (or goes dark) at once, with the path the engine gave on hover; the numbers and the real tree come from the engine.
+  // Clicks made while the engine works wait in line, in order. When the engine refuses, the marks go and the card shows why.
+  let line = Promise.resolve();
+  const idle = () => new Promise(resolve => { const wait = () => Engine.busy() ? setTimeout(wait, 20) : resolve(); wait(); });
+
   function click(n) {
-    show(n);
-    if (!n || n.type === 'ClassStart' || n.type === 'AscendClassStart') return;
-    if (n.allocated) Build.change(T.removed(n.name), 'passive_remove', { id: n.id, mode: state.mode });
-    else if (n.cost !== undefined && !n.attribute) Build.change(r => T.allocated(n.name, r.added), 'passive_allocate', { id: n.id, mode: state.mode });
+    const starter = !n || n.type === 'ClassStart' || n.type === 'AscendClassStart';
+    const allocates = !starter && !n.allocated && n.cost !== undefined && !n.attribute;
+    if (starter || !(n.allocated || allocates)) { show(n); return line; }
+    const info = state.info.get(n.id);
+    const ids = allocates ? (info ? [n.id, ...info.pathIds] : n.cost === 1 ? [n.id] : [])
+      : [n.id, ...(info?.dependIds ?? [])];
+    const marks = TreeModel.mark(ids.map(id => ({ id, allocated: allocates, weaponSet: allocates && state.mode ? state.mode : undefined })));
+    select(n);
+    TreeCanvas.rebuild();
+    const mode = state.mode, data = { id: n.id, mode, tree: { have: undefined } };
+    line = line.then(async () => {
+      await idle();
+      data.tree.have = state.stamp;  // read now: the tree may have changed while this click waited
+      const changed = allocates ? await Build.change(r => T.allocated(n.name, r.added), 'passive_allocate', data)
+        : await Build.change(T.removed(n.name), 'passive_remove', data);
+      TreeModel.unmark(marks);
+      TreeCanvas.rebuild();
+      if (!changed && state.selected?.id === n.id) show(state.byId.get(n.id));
+    });
+    return line;
   }
 
   return { show, click };
