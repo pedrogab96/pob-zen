@@ -32,6 +32,12 @@ button.strong:hover:not(:disabled) { background: #d9bc85; }
 .equipment-heading > small { color: #a98a57; font-size: 10px; letter-spacing: .2em; }
 .equipment-heading h2 { font: 28px/1.3 Georgia, serif; color: #e2cca3; margin: 4px 0; }
 .equipment-heading .hint { font-size: 12px; }
+.weapon-sets { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.weapon-sets [role=group] { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #c2b494; }
+.weapon-sets [role=group] span { margin-right: 6px; }
+#slots .weapon-sets button { min-width: 34px; padding: 3px 10px; text-align: center; font-family: Georgia, serif; }
+#slots .weapon-sets button[aria-pressed=true] { border-color: #e4c991; color: #f0dcb0; background: #3a3020; }
+.weapon-sets .hint { margin: 0; font-size: 11.5px; }
 .equipment-board { border: 3px double #776243; padding: 20px 12px; background: repeating-linear-gradient(112deg, #b7a58504 0 1px, transparent 1px 6px), radial-gradient(ellipse at top, #66604b44, #1b1c19 75%); box-shadow: inset 0 0 35px #0009, 0 1px #92744555; }
 .body { display: grid; width: 100%; aspect-ratio: 1.46; grid-template-areas: 'arma . . elmo . . mao' 'arma . . peito amuleto . mao' 'arma . anel1 peito anel2 . mao' '. luvas luvas peito botas botas .' '. luvas luvas cinto botas botas .'; grid-template-rows: minmax(0, 90fr) minmax(0, 56fr) minmax(0, 56fr) minmax(0, 44fr) minmax(0, 74fr); grid-template-columns: minmax(0, 2fr) minmax(0, .3fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, .3fr) minmax(0, 2fr); gap: 8px 6px; align-items: stretch; }
 #slots .equipment-slot { position: relative; padding: 5px 3px; text-align: center; align-items: center; justify-content: flex-start; background: linear-gradient(140deg, #1a1d1b, #0a0d0c); border: 1px solid #5c503d; border-radius: 1px; box-shadow: inset 0 0 12px #000c, 0 2px 4px #0008; }
@@ -79,6 +85,19 @@ button.strong:hover:not(:disabled) { background: #d9bc85; }
 #item .action { flex: none; }
 #item textarea { min-height: 230px; width: 100%; }
 .item-option { display: flex; align-items: center; gap: 10px; }
+#item textarea:placeholder-shown { min-height: 90px; }
+.paste-error { margin: 4px 0; padding: 8px 10px; border-left: 3px solid var(--worse); background: #3a17141f; color: #f0c8bd; }
+.paste-result { display: flex; flex-direction: column; gap: 9px; margin-top: 6px; }
+.paste-result h4 { margin: 4px 0 0; font: 18px/1.3 Georgia, serif; text-align: center; }
+#item .paste-result .item-modifiers { width: 100%; font-size: 12.5px; padding: 8px 0; }
+.paste-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.paste-slots button[aria-pressed=true] { border-color: #e4c991; background: #3a3020; }
+.paste-slots small { color: var(--weak); }
+.paste-keep { font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+.paste-compare { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.paste-compare th, .paste-compare td { padding: 4px 6px; border-bottom: 1px solid #2c2820; text-align: right; }
+.paste-compare th:first-child { text-align: left; font-weight: 400; }
+.paste-compare thead th { color: #c2b494; font-size: 11px; }
 .item-option .item-art { width: 42px; height: 48px; flex: none; display: flex; align-items: center; }
 footer { background: #101110; font-size: 10px; color: #8d8575; }
 @media (max-width: 1100px) {
@@ -98,3 +117,28 @@ footer { background: #101110; font-size: 10px; color: #8d8575; }
   [role=tablist] { flex-wrap: wrap; }
   header { flex-wrap: wrap; }
 }
+/* Visual item editor */
+#item-editor { display: flex; flex-direction: column; gap: 9px; }
+#item-editor h4 { margin: 4px 0 0; font: 18px/1.3 Georgia, serif; text-align: center; }
+.editor-row, .editor-runes { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12.5px; }
+.editor-number, .editor-runes label { display: flex; align-items: center; gap: 6px; }
+.editor-number input { width: 64px; }
+.editor-runes label { flex: 1 1 100%; min-width: 0; }
+.editor-runes select { flex: 1; min-width: 0; width: 0; text-overflow: ellipsis; }
+.editor-lines { list-style: none; margin: 0; padding: 6px 0; border-top: 1px solid #675134; border-bottom: 1px solid #675134; font-size: 12.5px; color: #a5b4e7; }
+.editor-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 0; }
+.editor-lines li > span { flex: 1 1 220px; overflow-wrap: anywhere; }
+.editor-lines li.is-outside > span { color: var(--weak); }
+.editor-lines small { color: var(--weak); }
+.editor-range { display: flex; align-items: center; gap: 6px; }
+.editor-range input { width: 120px; }
+.action .editor-remove { padding: 2px 8px; text-align: center; }
+.editor-add { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.editor-mods { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.editor-mods button { width: 100%; display: flex; flex-direction: column; gap: 1px; padding: 5px 8px; font-size: 12.5px; }
+.editor-mods small { color: var(--weak); font-size: 11px; }
+.editor-actions { display: flex; gap: 8px; }
+.item-raw { font-size: 12.5px; margin-top: 6px; }
+.item-raw summary { cursor: pointer; color: var(--weak); }
+.item-raw[open] { display: flex; flex-direction: column; gap: 7px; }
+.editor-value { margin: 0 2px; padding: 1px 3px; text-align: right; }

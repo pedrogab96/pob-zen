@@ -166,7 +166,7 @@ local function itemSlots()
 			end
 			table.sort(options, function(a, b) return a.name < b.name end)
 			-- arm and leg slots only matter to someone who already has the piece
-			if item or options[1] or not s.slotName:match("^Arm ") and not s.slotName:match("^Leg ") then r[#r + 1] = { slot = s.slotName, label = StripEscapes(s.label or s.slotName), jewel = s.nodeId ~= nil or s.slotName:match("Socket") ~= nil, options = options,
+			if item or options[1] or not s.slotName:match("^Arm ") and not s.slotName:match("^Leg ") then r[#r + 1] = { slot = s.slotName, label = StripEscapes(s.label or s.slotName), weaponSet = s.weaponSet, jewel = s.nodeId ~= nil or s.slotName:match("Socket") ~= nil, options = options,
 				item = item and { id = item.id, name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), text = item:BuildRaw() } or nil } end
 		end
 	end
@@ -271,7 +271,7 @@ local function state()
 		name = lastName, xml = lastXml, importHash = build.importTab.lastCharacterHash, level = build.characterLevel, class = spec.curClassName, ascendancy = spec.curAscendClassName,
 		attributes = { Strength = env.player.output.Str, Dexterity = env.player.output.Dex, Intelligence = env.player.output.Int },
 		gemRequirements = gemRequirements(),
-		points = points, weaponSets = build.itemsTab:GetWeaponSetCount(), treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
+		points = points, weaponSets = build.itemsTab:GetWeaponSetCount(), weaponSet = build.itemsTab.activeItemSet.weaponSet, calcWeaponSet = env.weaponSet, treeVersion = treeVersions[spec.treeVersion].num, latestTreeVersion = treeVersions[latestTreeVersion].num,
 		skill = mainSkill(), skillGroups = skillGroups(), enemy = enemy(), numbers = nums, warnings = warnings, items = items, outside = outsideAccount(items),
 	}
 end
@@ -371,13 +371,93 @@ function commands.character_import(p)
 	return r
 end
 
--- newItem = pasted item; without newItem = edit of the item already in the slot
+-- Item text as the game or PoB copies it. When the engine cannot read it, the error says why.
+local function readItem(text)
+	text = tostring(text or ""):gsub("\r\n", "\n")
+	if not text:find("%S") then error("Cole o texto do item primeiro.", 0) end
+	if text:find("Raridade:") or text:find("Classe do [Ii]tem:") then
+		error("Este item está em português. O motor só lê itens em inglês: mude o idioma do jogo para inglês e copie de novo, ou copie pelo Path of Building.", 0)
+	end
+	if not text:find("Rarity:") then error("Falta a linha Rarity. No jogo, pare o mouse sobre o item e aperte Ctrl+C para copiar o item inteiro.", 0) end
+	local ok, item = pcall(function() return new("Item"):Item(text) end)
+	if ok and item.base then return item end
+	local names = {}
+	for line in (text:match("Rarity:[^\n]*\n(.*)") or ""):gmatch("[^\n]+") do
+		if line:match("^%-%-") then break end
+		if line:find("%S") then names[#names + 1] = line end
+	end
+	if not names[1] then error("Falta o nome e a base do item, nas linhas logo abaixo de Rarity.", 0) end
+	error("O motor não conhece a base \"" .. names[#names] .. "\". Confira se o texto está em inglês e completo.", 0)
+end
+
+local function damageNumber(output)
+	local env = build.calcsTab.mainEnv
+	if env.minion then return nil end
+	local v = output[env.player.mainSkill.activeEffect.statSet.skillFlags.showAverage and "CombinedAvg" or "CombinedDPS"] or 0
+	return { n = tonumber(string.format("%.1f", v)), decimals = 1, text = StripEscapes(build:FormatStat({ fmt = ".1f" }, v)) }
+end
+
+-- A pasted item before it is equipped: where it fits and the numbers with and without it, from PoB's own compare calculator.
+-- keep = copy the runes and anointment of the item now in the slot (PoB's "Copy Current").
+local function pastedItem(p)
+	local tab = build.itemsTab
+	local item = readItem(p.text)
+	item:NormaliseQuality()
+	item:BuildModList()
+	local slots = array()
+	for _, s in ipairs(tab.orderedSlots) do
+		if not s.inactive and s:IsShown() and tab:IsItemValidForSlot(item, s.slotName) then
+			local now = tab.items[s.selItemId]
+			local runes = false
+			for _, rune in ipairs(now and now.runes or {}) do runes = runes or rune ~= "None" end
+			slots[#slots + 1] = { slot = s.slotName, label = StripEscapes(s.label or s.slotName), weaponSet = s.weaponSet, item = now and now.name,
+				keep = (runes or now and now.enchantModLines[1] ~= nil) or nil }
+		end
+	end
+	if not slots[1] then error("Este item não cabe em nenhum espaço desta build.", 0) end
+	-- prefer = the slot open on screen: used when the item fits it, so a ring goes to the ring the person is looking at
+	local slot = p.slot
+	for _, s in ipairs(slots) do if not slot and s.slot == p.prefer then slot = s.slot end end
+	slot = slot or #slots == 1 and slots[1].slot or nil
+	if slot and not tab:IsItemValidForSlot(item, slot) then error("Este item não cabe aí. Escolha outro espaço.", 0) end
+	if slot and p.keep then tab:CopyAnointsAndAugments(item, true, true, slot) end
+	return item, slots, slot
+end
+
+-- Numbers of the build with and without the item in the slot, from PoB's compare calculator. The build does not change.
+local function compareItem(r, item, slot)
+	local calc, base = build.calcsTab:GetMiscCalculator()
+	local out = calc({ repSlotName = slot, repItem = item })
+	local skill = build.calcsTab.mainEnv.player.mainSkill
+	r.before, r.after = array(), array()
+	collectNumbers(r.before, build.displayStats, { output = base, mainSkill = skill }, "")
+	collectNumbers(r.after, build.displayStats, { output = out, mainSkill = skill }, "")
+	r.damage = { before = damageNumber(base), after = damageNumber(out) }
+	r.minion = build.calcsTab.mainEnv.minion ~= nil or nil
+	return r
+end
+
+function commands.item_preview(p)
+	local item, slots, slot = pastedItem(p)
+	local r = { item = { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item) }, slots = slots, slot = slot }
+	return slot and compareItem(r, item, slot) or r
+end
+
+function commands.item_paste(p)
+	local tab = build.itemsTab
+	local item, _, slot = pastedItem(p)
+	if not slot then error("Escolha onde equipar este item.", 0) end
+	tab:AddItem(item, true)
+	tab.slots[slot]:SetSelItemId(item.id)
+	tab:PopulateSlots()
+	recalculate()
+	return state()
+end
+
+-- newItem = pasted item with no preview; without newItem = edit of the item already in the slot
 function commands.item_text(p)
 	local tab, s = build.itemsTab, itemSlot(p.slot)
-	local ok, item = pcall(function() return new("Item"):Item(p.text) end)
-	if not ok or not item.base then
-		error("O motor não reconheceu este item. Confira a linha Rarity, o nome e o tipo base, do jeito que o jogo copia.", 0)
-	end
+	local item = readItem(p.text)
 	local previous = tab.items[s.selItemId]
 	if p.newItem then item:NormaliseQuality() elseif previous then item.id = previous.id end
 	item:BuildModList()
@@ -389,6 +469,132 @@ function commands.item_text(p)
 	return state()
 end
 
+-- Visual editor: the controls of PoB's own item editor (quality, rune sockets and runes, the slider of each ranged
+-- modifier, "Add modifier..." and removing a modifier). Each request brings the item text and at most one change,
+-- and gets back the changed text and the numbers with it in the slot. The build only changes later, with item_text.
+local AFFIX_TYPES = { Prefix = true, Suffix = true }
+local EDITABLE_LINES = { implicit = true, explicit = true }
+local NUMBER = "%d+%.?%d*"
+
+local function rangeSpan(m)
+	local low, high, parts = {}, {}, {}
+	for v in StripEscapes(itemLib.applyRange(m.line, 0, m.valueScalar)):gmatch(NUMBER) do low[#low + 1] = v end
+	for v in StripEscapes(itemLib.applyRange(m.line, 1, m.valueScalar)):gmatch(NUMBER) do high[#high + 1] = v end
+	for i, v in ipairs(low) do if high[i] and high[i] ~= v then parts[#parts + 1] = v .. "–" .. high[i] end end
+	return table.concat(parts, ", ")
+end
+
+local function editItem(item, op)
+	local tab = build.itemsTab
+	local function whole(v, low, high, message)
+		if type(v) ~= "number" or v % 1 ~= 0 or v < low or v > high then error(message, 0) end
+		return v
+	end
+	if op.quality ~= nil then
+		if not item.base.quality then error("Este item não tem qualidade.", 0) end
+		item.quality = whole(op.quality, 0, 99, "A qualidade vai de 0 a 99.") -- same limit as PoB's box
+	elseif op.sockets ~= nil then
+		item.itemSocketCount = whole(op.sockets, 0, 6, "Os encaixes de runa vão de 0 a 6.")
+		item:UpdateRunes()
+	elseif op.rune then
+		local i = whole(op.rune.i, 1, item.itemSocketCount, "Encaixe de runa inválido.")
+		local found
+		for _, rune in ipairs(tab:GetValidRunesForItem(item)) do found = found or rune.name == op.rune.name end
+		if not found then error("Esta runa não serve neste item.", 0) end
+		item.runes[i] = op.rune.name
+		item:UpdateRunes()
+	elseif op.range then
+		local m = item.rangeLineList[op.range.n]
+		if not m or type(op.range.value) ~= "number" or op.range.value < 0 or op.range.value > 1 then error("Valor inválido.", 0) end
+		m.range = op.range.value
+	elseif op.add then
+		local mod = item.affixes[op.add]
+		if not (mod and AFFIX_TYPES[mod.type] and item:GetModSpawnWeight(mod) > 0) then error("Este modificador não serve neste item.", 0) end
+		for _, line in ipairs(mod) do
+			local node = line:match("^Allocates (%d+)") and build.spec.nodes[tonumber(line:match("%d+"))]
+			table.insert(item.explicitModLines, { line = node and "Allocates " .. node.name or line, modTags = mod.modTags, [mod.type] = true })
+		end
+	elseif op.values then
+		-- the numbers of a line with no range, in the order they appear
+		local m = (EDITABLE_LINES[op.values.group] and item[op.values.group .. "ModLines"] or {})[op.values.i]
+		for _, ranged in ipairs(item.rangeLineList) do if ranged == m then m = nil end end -- those use the range instead
+		if not m or type(op.values.list) ~= "table" then error("Modificador inválido.", 0) end
+		local k = 0
+		local line = m.line:gsub(NUMBER, function()
+			k = k + 1
+			local v = op.values.list[k]
+			if type(v) ~= "number" or v < 0 then error("Valor inválido.", 0) end
+			return tostring(v)
+		end)
+		if k ~= #op.values.list then error("Valor inválido.", 0) end
+		m.line = line
+	elseif op.remove then
+		whole(op.remove, 1, #item.explicitModLines, "Modificador inválido.")
+		table.remove(item.explicitModLines, op.remove)
+	end
+	item:BuildAndParseRaw()
+end
+
+function commands.item_edit(p)
+	local tab = build.itemsTab
+	local item = readItem(p.text)
+	itemSlot(p.slot)
+	editItem(item, p.op or {})
+	if not tab:IsItemValidForSlot(item, p.slot) then error("Este item não cabe em " .. p.slot .. ".", 0) end
+	local magic = item.rarity == "MAGIC" or item.rarity == "RARE"
+	local r = { text = item:BuildRaw(), item = { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item) }, lines = array() }
+	local ranged = {}
+	for n, m in ipairs(item.rangeLineList) do ranged[m] = n end
+	for _, group in ipairs(itemLineGroups) do
+		for i, m in ipairs(item[group] or {}) do
+			local t = item:CheckModLineVariant(m) and itemLib.formatModLine(m, false, true)
+			if t and group ~= "runeModLines" then
+				local n, kind, text = ranged[m], group:gsub("ModLines$", ""), StripEscapes(t)
+				r.lines[#r.lines + 1] = { text = text, outside = m.extra ~= nil or nil, kind = kind,
+					range = n and { n = n, value = m.range, span = rangeSpan(m) } or nil,
+					values = not n and EDITABLE_LINES[kind] and text == StripEscapes(m.line) and text:find(NUMBER) and { group = kind, i = i } or nil,
+					remove = magic and group == "explicitModLines" and i or nil }
+			end
+		end
+	end
+	r.quality = item.base.quality and item.quality or nil
+	if item.base.socketLimit and item.base.socketLimit > 0 or item.socketedAugmentTypeOverride or item.itemSocketCount > 0 then
+		r.sockets, r.runes, r.runeOptions = item.itemSocketCount, array(), array()
+		for i = 1, item.itemSocketCount do r.runes[i] = item.runes[i] or "None" end
+		local listed = {}
+		for _, rune in ipairs(tab:GetValidRunesForItem(item)) do
+			listed[rune.name] = true
+			r.runeOptions[#r.runeOptions + 1] = { name = rune.name, label = rune.name == "None" and "Vazio" or rune.name .. ": " .. StripEscapes(table.concat(rune.lines, ", ")) }
+		end
+		-- a rune the item has but the engine does not list for this base stays visible instead of looking empty
+		for _, name in ipairs(r.runes) do
+			if not listed[name] then
+				listed[name] = true
+				r.runeOptions[#r.runeOptions + 1] = { name = name, label = name .. " (o motor não lista para esta base)" }
+			end
+		end
+	end
+	-- the list for "Add modifier..." only goes with the first request: it does not change while editing
+	if magic and not p.op then
+		local mods = {}
+		for id, mod in pairs(item.affixes) do
+			if AFFIX_TYPES[mod.type] and item:GetModSpawnWeight(mod) > 0 then
+				mods[#mods + 1] = { id = id, type = mod.type, name = mod.affix, text = table.concat(mod, " / "), level = mod.level or 0, order = mod.statOrder or {} }
+			end
+		end
+		table.sort(mods, function(a, b)
+			if a.type ~= b.type then return a.type < b.type end
+			for i = 1, math.max(#a.order, #b.order) do
+				if a.order[i] ~= b.order[i] then return (a.order[i] or -1) < (b.order[i] or -1) end
+			end
+			return a.level > b.level
+		end)
+		r.mods = array()
+		for _, m in ipairs(mods) do r.mods[#r.mods + 1] = { id = m.id, type = m.type, name = m.name, text = m.text, level = m.level } end
+	end
+	return compareItem(r, item, p.slot)
+end
+
 function commands.item_swap(p)
 	local tab, s = build.itemsTab, itemSlot(p.slot)
 	if p.id ~= 0 and not (tab.items[p.id] and tab:IsItemValidForSlot(tab.items[p.id], s.slotName)) then
@@ -397,6 +603,18 @@ function commands.item_swap(p)
 	s:SetSelItemId(p.id)
 	tab:PopulateSlots()
 	recalculate()
+	return state()
+end
+
+-- Same as PoB's I / II / III buttons on the Items tab: the chosen weapon set is shown and counted.
+function commands.weapon_set(p)
+	local tab, set = build.itemsTab, p.set
+	if type(set) ~= "number" or set % 1 ~= 0 or set < 1 or set > tab:GetWeaponSetCount() then error("Conjunto de armas inválido.", 0) end
+	if tab.activeItemSet.weaponSet ~= set then
+		tab.activeItemSet.weaponSet = set
+		tab:AddUndoState()
+		recalculate()
+	end
 	return state()
 end
 

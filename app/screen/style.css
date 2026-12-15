@@ -79,8 +79,8 @@ td, thead th:not(:first-child) { text-align: right; }
 #slots { overflow-y: auto; padding: 14px; }
 #slots h3 { font-size: 13px; font-weight: 400; color: var(--weak); margin: 12px 0 5px; }
 .body { display: grid; gap: 7px; grid-template: "arma elmo mao" 68px "arma peito amuleto" 68px "anel1 peito anel2" 68px "luvas cinto botas" 68px / 1fr 1fr 1fr; }
-[data-slot="Weapon 1"] { grid-area: arma; }
-[data-slot="Weapon 2"] { grid-area: mao; }
+[data-slot^="Weapon 1"] { grid-area: arma; }
+[data-slot^="Weapon 2"] { grid-area: mao; }
 [data-slot="Helmet"] { grid-area: elmo; }
 [data-slot="Body Armour"] { grid-area: peito; }
 [data-slot="Amulet"] { grid-area: amuleto; }

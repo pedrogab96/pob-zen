@@ -24,7 +24,10 @@ const gloves = steps.base.items.find(i => i.slot === 'Gloves').item.text;
 // Errors must not change the build.
 check('arquivo que não é build', /formato do Path of Building/.test(await errorOf(engine.request('open', { xml: '<a></a>', name: 'x' }))));
 check('XML quebrado', !!(await errorOf(engine.request('open', { xml: readText(buildFile).slice(0, 5000), name: 'x' }))));
-check('item sem sentido', /não reconheceu/.test(await errorOf(engine.request('item_text', { slot: 'Gloves', text: 'qualquer coisa' }))));
+check('item sem sentido', /Falta a linha Rarity/.test(await errorOf(engine.request('item_text', { slot: 'Gloves', text: 'qualquer coisa' }))));
+check('item em português', /português/.test(await errorOf(engine.request('item_preview', { text: 'Classe do Item: Luvas\nRaridade: Raro\nAgouro Bruto\nLuvas de Couro' }))));
+check('item sem nome e base', /Falta o nome e a base/.test(await errorOf(engine.request('item_preview', { text: 'Rarity: Rare\n--------\nItem Level: 80' }))));
+check('item de base desconhecida', /não conhece a base "Luvas de Couro"/.test(await errorOf(engine.request('item_preview', { text: 'Rarity: Rare\nAgouro Bruto\nLuvas de Couro' }))));
 check('item no lugar errado', /não cabe/.test(await errorOf(engine.request('item_text', { slot: 'Helmet', text: gloves, newItem: true }))));
 
 steps.item = await engine.request('item_text', { slot: 'Gloves', text: gloves + '\n+50 to maximum Energy Shield\n-20% to Fire Resistance' });
@@ -64,6 +67,65 @@ for (const step of Object.keys(steps)) {
   }
   const damage = steps[step].skill.raw;
   check(`${labels[step]}: ${count} números iguais ao motor sozinho`, !wrong.length && Math.abs(damage - engineOnly[step].CombinedDPS) < 1e-6, `dano ${damage} ${wrong.join('; ')}`);
+}
+
+// Paste with preview: the ring fits two slots, so the engine asks which; the preview numbers are the ones of equipping for real.
+const ring = steps.base.items.find(i => i.slot === 'Ring 1').item.text;
+const ask = await engine.request('item_preview', { text: ring });
+check('colar anel: pergunta onde', ask.slot === null || ask.slot === undefined && ask.slots.map(s => s.slot).join() === 'Ring 1,Ring 2' && !ask.after, ask.slots.map(s => s.slot).join());
+const preview = await engine.request('item_preview', { text: ring, slot: 'Ring 2' });
+const same = (list, numbers) => { const by = new Map(numbers.map(n => [n.id, n.text])); return list.filter(n => by.get(n.id) !== n.text).map(n => `${n.id} ${n.text}/${by.get(n.id)}`); };
+check('prévia: antes = build atual', !same(preview.before, steps.reopened.numbers).length && preview.damage.before.text === steps.reopened.skill.text, same(preview.before, steps.reopened.numbers).join('; '));
+const pasted = await engine.request('item_paste', { text: ring, slot: 'Ring 2' });
+// The compare calculator leaves out a few numbers of the full pass (e.g. Spec:EnergyShieldInc); those only show after equipping.
+check('prévia: depois = item equipado', !same(preview.after, pasted.numbers).length && preview.after.length >= pasted.numbers.length - 2 && preview.damage.after.text === pasted.skill.text
+  && pasted.items.find(i => i.slot === 'Ring 2').item.name === preview.item.name, `${preview.after.length} números, dano ${preview.damage.before.text} -> ${preview.damage.after.text} ${same(preview.after, pasted.numbers).join('; ')}`);
+// Keeping the runes and the anointment of the item in the slot (PoB's "Copy Current"): the same item without them gets them back.
+for (const slot of ['Gloves', 'Amulet']) {
+  const now = pasted.items.find(i => i.slot === slot).item, texts = lines => lines.map(l => l.text).join(' | ');
+  const bare = now.text.split('\n').filter(l => !/^(Rune|Sockets):|^\{(rune|enchant)\}/.test(l)).join('\n');
+  const kept = await engine.request('item_preview', { text: bare, slot, keep: true }), plain = await engine.request('item_preview', { text: bare, slot });
+  check(`colar mantendo runas e unção: ${slot}`, texts(kept.item.lines) === texts(now.lines) && plain.item.lines.length < now.lines.length, `${plain.item.lines.length} -> ${kept.item.lines.length} linhas`);
+}
+
+// Visual editor: each change goes through PoB's own item code, on a copy; the numbers shown are the ones of using it for real.
+{
+  const slot = 'Gloves', text = pasted.items.find(i => i.slot === slot).item.text;
+  const edit = op => engine.request('item_edit', { slot, text: current.text, op });
+  let current = await engine.request('item_edit', { slot, text });
+  check('editor: abre sem mudar nada', current.damage.before.text === current.damage.after.text && !same(current.before, current.after).length && current.mods?.length > 0,
+    `${current.mods?.length} mods possíveis, ${current.lines.length} linhas`);
+  // a line as the game copies it has fixed numbers: each one can be changed
+  const fixed = current.lines.find(l => l.values && /maximum Energy Shield/.test(l.text));
+  current = await edit({ values: { ...fixed.values, list: [60] } });
+  check('editor: muda o número da linha', current.lines.some(l => l.text === '+60 to maximum Energy Shield') && !current.mods, `${fixed.text} -> +60`);
+  // a modifier added from the engine's list comes with its range, like in PoB
+  const mod = current.mods ?? (await engine.request('item_edit', { slot, text })).mods.find(m => /Lightning Resistance/.test(m.text) && /\(/.test(m.text));
+  const before = current.lines.length;
+  current = await edit({ add: mod.id });
+  const added = current.lines.find(l => /Lightning Resistance/.test(l.text));
+  check('editor: adiciona modificador', current.lines.length === before + 1 && added?.remove && added.range, `${mod.name} [${mod.text}]: ${added?.text} (${added?.range?.span})`);
+  current = await edit({ range: { n: added.range.n, value: 1 } });
+  const top = current.lines.find(l => l.range?.n === added.range.n);
+  check('editor: valor no máximo da faixa', top.range.value === 1 && top.text !== added.text, `${added.text} -> ${top.text}`);
+  current = await edit({ remove: top.remove });
+  check('editor: tira modificador', current.lines.length === before && !current.lines.some(l => /Lightning Resistance/.test(l.text)));
+  current = await edit({ add: mod.id });
+  if (current.quality != null) {
+    current = await edit({ quality: 0 });
+    check('editor: qualidade', current.quality === 0, current.lines.filter(l => !l.kind || l.kind === 'explicit').length + ' linhas');
+  }
+  if (current.sockets) {
+    const other = current.runeOptions.find(o => o.name !== 'None' && o.name !== current.runes[0]);
+    current = await edit({ rune: { i: 1, name: other.name } });
+    check('editor: troca a runa', current.runes[0] === other.name && current.text.includes('Rune: ' + other.name), other.label);
+  }
+  for (const [op, why] of [[{ quality: 150 }, /qualidade/], [{ add: 'NaoExiste' }, /não serve/], [{ remove: 99 }, /inválido/], [{ values: { group: 'explicit', i: 1, list: [1, 2] } }, /inválido/], [{ rune: { i: 1, name: 'Nada' } }, /runa|inválido/]]) {
+    check('editor recusa ' + JSON.stringify(op), why.test(await errorOf(edit(op))));
+  }
+  const used = await engine.request('item_text', { slot, text: current.text });
+  check('editor: números = item usado', !same(current.after, used.numbers).length && current.damage.after.text === used.skill.text && current.after.length >= used.numbers.length - 2,
+    `dano ${current.damage.before.text} -> ${current.damage.after.text} ${same(current.after, used.numbers).join('; ')}`);
 }
 
 // Opening and saving without changes must not lose parts of the build. Two changes come from the engine itself:

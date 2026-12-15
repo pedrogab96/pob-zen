@@ -83,6 +83,23 @@ try {
   assert(viaAttribute);
   const walked = await request('passive_allocate', { id: viaAttribute.id });
   assert(walked.points[0][0] > base.points[0][0]);
+  // Weapon set II items: PoB's I / II buttons choose which set is shown and counted, and it is saved in the build.
+  const first = await request('open', { xml: readFileSync(buildFile, 'utf8'), name: 'armas' });
+  assert.equal(first.weaponSet, 1);
+  const weapons = r => r.items.filter(e => e.weaponSet).map(e => `${e.slot}=${e.weaponSet}:${e.item?.name ?? ''}`);
+  assert(weapons(first).every(w => /^Weapon \d=1:/.test(w)), weapons(first).join());
+  const second = await request('weapon_set', { set: 2 });
+  assert.equal(second.weaponSet, 2);
+  assert(second.items.some(e => e.slot === 'Weapon 1 Swap' && e.weaponSet === 2), weapons(second).join());
+  assert(!second.items.some(e => e.slot === 'Weapon 1'));
+  assert.match(second.xml, /weaponSet="2"/);
+  assert.equal((await request('open', { xml: second.xml, name: 'armas' })).weaponSet, 2);
+  const swapSlot = second.items.find(e => e.slot === 'Weapon 1 Swap');
+  const choice = swapSlot.options.find(o => o.id !== swapSlot.item?.id);
+  if (choice) assert.equal((await request('item_swap', { slot: 'Weapon 1 Swap', id: choice.id })).items.find(e => e.slot === 'Weapon 1 Swap').item.id, choice.id);
+  for (const set of [0, 3, 1.5, 'x']) await assert.rejects(request('weapon_set', { set }), /inválido/);
+  assert.equal((await request('weapon_set', { set: 1 })).weaponSet, 1);
+  console.log('weapon set items:', weapons(first).join(' | '), '||', weapons(second).join(' | '));
   console.log('weapon-sets-tests: ok');
 } finally {
   python.kill();
