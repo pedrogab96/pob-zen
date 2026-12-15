@@ -291,6 +291,16 @@ local function lostPassives(xml)
 	return r
 end
 
+-- Gems written in the file that the engine dropped on loading, e.g. a gem this engine version no longer has.
+local function lostGems(xml, saved)
+	local kept, seen, r = {}, {}, array()
+	for name in saved:gmatch('%snameSpec="([^"]*)"') do kept[name] = true end
+	for name in xml:gmatch('%snameSpec="([^"]*)"') do
+		if not kept[name] and not seen[name] then seen[name] = true; r[#r + 1] = name end
+	end
+	return r
+end
+
 -- Path to a node: the nodes that are not allocated yet.
 local function pathNodes(node)
 	local r = array()
@@ -346,6 +356,7 @@ function commands.open(p)
 	lastName = p.name
 	local r = state()
 	r.lostPassives = lostPassives(p.xml)
+	r.lostGems = lostGems(p.xml, r.xml)
 	return r
 end
 
@@ -368,6 +379,7 @@ function commands.character_import(p)
 	build.importTab.lastCharacterHash = common.sha1(p.who)
 	local r = state()
 	r.lostPassives = lostPassives(r.xml)
+	r.lostGems = array()
 	return r
 end
 

@@ -118,7 +118,7 @@ const Gems = (() => {
     Catalog.buildGem(gem).then(data => {
       reference.replaceChildren(data ? h('div', {},
         h('p', { class: 'gem-tags' }, [kindName[data.kind], ...(data.tags || [])].filter(Boolean).join(' · ')),
-        h('p', {}, data.description || 'Sem descrição no catálogo local.')) : h('p', { class: 'hint' }, 'Sem descrição no catálogo local.'));
+        h('p', {}, data.description || 'O jogo não traz descrição para esta gema.')) : h('p', { class: 'hint' }, 'Sem descrição no catálogo local.'));
     }).catch(() => reference.replaceChildren(h('p', { class: 'hint' }, 'Descrição indisponível.')));
   }
 

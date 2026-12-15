@@ -22,6 +22,7 @@ sealed class MainWindow : Form
     readonly MessageRouter router = new();
     readonly Dialogs dialogs;
     readonly PoeAccount poe;
+    readonly EngineUpdate engineUpdate;
     readonly string? initialFile;
 
     public MainWindow(IEngine engine, BuildFiles files, string? initialFile)
@@ -31,6 +32,7 @@ sealed class MainWindow : Form
         this.initialFile = initialFile;
         screen = new WebScreen(view);
         dialogs = new Dialogs(this);
+        engineUpdate = new EngineUpdate(PostToScreen);
         poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
 
         Text = AppInfo.Title;
@@ -47,7 +49,7 @@ sealed class MainWindow : Form
 
         Load += async (_, _) => await Prepare();
         FormClosing += (_, e) => e.Cancel = !CanDiscardChanges("Fechar mesmo assim?");
-        FormClosed += (_, _) => engine.Stop();
+        FormClosed += (_, _) => { engine.Stop(); engineUpdate.Stop(); };
     }
 
     static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OficinaDeBuilds");
@@ -102,6 +104,9 @@ sealed class MainWindow : Form
                 return new JsonObject { ["type"] = "poeUpdated", ["who"] = name, ["character"] = character };
             });
         });
+        router.On("engineInfo", _ => PostToScreen(engineUpdate.Info()));
+        router.On("engineLatest", m => _ = engineUpdate.LatestAsync());
+        router.On("engineTest", m => engineUpdate.Run((string?)m["version"] ?? "", (bool?)m["use"] ?? false));
         router.On("save", m => BeginInvoke(new Action(() => SaveCopy((string)m["name"]!, (string)m["xml"]!))));
     }
 

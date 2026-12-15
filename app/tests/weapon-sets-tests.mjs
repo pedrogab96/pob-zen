@@ -4,10 +4,11 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ENGINE } from './engine-path.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const shared = fileURLToPath(new URL('../../../../Shared/poe2-app/', import.meta.url));
 const buildFile = shared + 'builds-teste/Zencritic.xml';
-const python = spawn('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/bridge/bridge.lua'], { windowsHide: true });
+const python = spawn('py', ['-I', shared + 'prova-motor/run.py', ENGINE, root + 'app/bridge/bridge.lua'], { windowsHide: true });
 const pending = new Map();
 let serial = 0;
 createInterface({ input: python.stdout }).on('line', line => {

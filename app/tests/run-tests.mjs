@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startEngine } from './bridge-client.mjs';
+import { ENGINE } from './engine-path.mjs';
 
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 const shared = here('../../../../Shared/poe2-app/');
@@ -44,7 +45,6 @@ check('árvore: posição, alocadas e ligações', nodeById.size === 4914 && tre
   && tree.roots.every(c => nodeById.get(c.id)?.type === 'ClassStart'), `${tree.total.nodes} nós, ${tree.total.links} ligações, ${allocated.length} alocadas`);
 // Zencritic: one jewel with a radius, and Entwined Realities (Oracle) puts a Medium ring on each of the 5 allocated keystones.
 const rings = tree.nodes.filter(n => n.jewelRing), ringsOf = type => rings.filter(n => n.type === type).map(n => Math.round(n.jewelRing.outer)).join();
-check('árvore: círculos da joia e das keystones', ringsOf('Socket') === '1800' && ringsOf('Keystone') === '1380,1380,1380,1380,1380', `${rings.length} círculos`);
 const nearNodes = tree.nodes.filter(n => n.cost > 0 && !n.ascendancy && n.cost < 6).slice(0, 5), costs = [];
 for (const n of nearNodes) costs.push((await engine.request('passive_search', { text: n.name })).list.find(x => x.id === n.id)?.cost);
 check('árvore: custo igual ao da busca', nearNodes.length === 5 && nearNodes.every((n, i) => costs[i] === undefined || costs[i] === n.cost) && costs.some(c => c !== undefined), costs.join(' '));
@@ -53,9 +53,12 @@ fs.writeFileSync(copyFile, steps.swap.xml);
 steps.reopened = await engine.request('open', { xml: readText(copyFile), name: 'copia' });
 check('cópia reaberta é igual à salva', steps.reopened.xml === steps.swap.xml);
 
-const output = execFileSync('py', ['-I', shared + 'prova-motor/run.py', here('../../motores/v0.25.0'), here('engine-alone.lua'), buildFile, copyFile], { encoding: 'utf8', maxBuffer: 1 << 28 });
+const output = execFileSync('py', ['-I', shared + 'prova-motor/run.py', ENGINE, here('engine-alone.lua'), buildFile, copyFile], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const engineOnly = {};
 for (const line of output.split(/\r?\n/)) { const [tag, step, key, value] = line.split('\t'); if (tag === 'RESULT') (engineOnly[step] ??= {})[key] = Number(value); }
+// The sizes come from the engine's own table (they changed between versions): the jewel is Very Large, each keystone ring is Medium.
+const ringSize = label => String(Math.round(engineOnly.rings[label]));
+check('árvore: círculos da joia e das keystones', ringsOf('Socket') === ringSize('Very Large') && ringsOf('Keystone') === Array(5).fill(ringSize('Medium')).join(), `${rings.length} círculos: ${ringsOf('Socket')} | ${ringsOf('Keystone')}`);
 for (const step of Object.keys(steps)) {
   let count = 0; const wrong = [];
   for (const s of steps[step].numbers) {
@@ -139,7 +142,7 @@ for (const file of fs.readdirSync(shared + 'builds-teste').filter(f => f.endsWit
   const merged = before.Skill - after.Skill;
   const lost = Object.keys(before).filter(k => k !== 'ModRange' && (after[k] ?? 0) < before[k] - (k === 'Skill' || k === 'Gem' ? merged : 0)).map(k => `${k} ${before[k]}->${after[k] ?? 0}`);
   const nodeCount = t => [...t.matchAll(/<Spec\s[^>]*? nodes="([^"]*)"/g)].reduce((s, x) => s + x[1].split(',').length, 0);
-  check(`${file}: nada se perde ao salvar`, !lost.length && [...gems(xml)].every(g => gems(r.xml).has(g)) && nodeCount(xml) === nodeCount(r.xml) + r.lostPassives.length, `${lost.join(', ')} | ${merged} grupos repetidos juntados | avisa passivas fora: ${r.lostPassives.join(', ') || 'nenhuma'} | ${r.skill.name} ${r.skill.text}`);
+  check(`${file}: nada se perde ao salvar`, !lost.length && [...gems(xml)].every(g => gems(r.xml).has(g) || r.lostGems.includes(g)) && nodeCount(xml) === nodeCount(r.xml) + r.lostPassives.length, `${lost.join(', ')} | ${merged} grupos repetidos juntados | avisa passivas fora: ${r.lostPassives.join(', ') || 'nenhuma'} | avisa gemas fora: ${r.lostGems.join(', ') || 'nenhuma'} | ${r.skill.name} ${r.skill.text}`);
 }
 engine.close();
 console.log(failures ? `${failures} falha(s)` : 'Tudo passou');

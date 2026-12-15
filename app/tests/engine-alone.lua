@@ -9,6 +9,10 @@ local function printNumbers(step)
 end
 
 loadBuildFromXML(readFile(BUILDS[1]), "a"); printNumbers("base")
+-- Jewel ring sizes of this build's tree, as the tree draws them (radius times the distance multiplier).
+for _, r in ipairs(build.data.jewelRadius) do
+	if r.label ~= "Variable" then print(string.format("RESULT\trings\t%s\t%.17g", r.label, r.outer * build.data.gameConstants["PassiveTreeJewelDistanceMultiplier"])) end
+end
 
 local slot = build.itemsTab.slots["Gloves"]
 local item = new("Item"):Item(build.itemsTab.items[slot.selItemId]:BuildRaw() .. "\n+50 to maximum Energy Shield\n-20% to Fire Resistance")

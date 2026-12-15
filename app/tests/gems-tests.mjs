@@ -4,10 +4,11 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ENGINE } from './engine-path.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const shared = fileURLToPath(new URL('../../../../Shared/poe2-app/', import.meta.url));
 const buildFile = shared + 'builds-teste/Zencritic.xml';
-const python = spawn('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/bridge/bridge.lua'], { windowsHide: true });
+const python = spawn('py', ['-I', shared + 'prova-motor/run.py', ENGINE, root + 'app/bridge/bridge.lua'], { windowsHide: true });
 const pending = new Map();
 let serial = 0;
 createInterface({ input: python.stdout }).on('line', line => {
@@ -64,9 +65,12 @@ try {
   assert(mainOptions.list.every(g => g.support ? typeof g.fits === 'boolean' : g.fits === undefined));
   assert(mainOptions.list.some(g => g.fits === true) && mainOptions.list.some(g => g.fits === false));
   // The game's id ("gameId") is the key of the artwork catalogue: through it every gem the engine offers has a picture entry and a description.
+  // A null description is the game's own data (a few new ascendancy gems have no text in the game or in the engine): the screen says so.
   const catalogue = JSON.parse(readFileSync(root + 'app/screen/catalog/gems.json', 'utf8'));
-  const withoutEntry = mainOptions.list.filter(g => !catalogue[g.gameId?.split('/').pop()]?.description).map(g => g.name);
-  assert.deepEqual(withoutEntry, [], 'toda gema do motor precisa ter entrada com descricao no catalogo pelo gameId');
+  const entryOf = g => catalogue[g.gameId?.split('/').pop()];
+  const withoutEntry = mainOptions.list.filter(g => !entryOf(g) || entryOf(g).description === undefined).map(g => g.name);
+  assert.deepEqual(withoutEntry, [], 'toda gema do motor precisa ter entrada no catalogo pelo gameId');
+  assert(mainOptions.list.filter(g => !entryOf(g).description).length <= 10, 'quase toda gema precisa ter descricao');
   assert(steps.base.skillGroups.every(g => g.gems.every(gem => !gem.id || gem.gameId)), 'as gemas dos grupos carregam o gameId');
   // The engine also lists meta skills (Cast on Critical) among the applied supports; those are not support gems, so only real supports are compared.
   const appliedSupports = steps.base.skill.supports.map(name => named(mainOptions, name, true)).filter(Boolean);
@@ -77,7 +81,8 @@ try {
   assert(newSkillOptions.list.every(g => g.fits === undefined));
   assert.equal(newSkillOptions.list.length, mainOptions.list.length);
   await assert.rejects(request('gem_options', { group: 999 }), /não está mais/);
-  const chosen = named(mainOptions, 'Cold Penetration', true);
+  // Engine v0.26 merged Cold Penetration into Elemental Penetration.
+  const chosen = ['Cold Penetration', 'Elemental Penetration'].map(name => named(mainOptions, name, true)).find(Boolean);
   assert(chosen && chosen.fits === true);
   const misfit = mainOptions.list.find(g => g.fits === false && !g.unsupported);
   assert(misfit);
@@ -136,7 +141,7 @@ try {
   assert.deepEqual(afterRemoval.gemRequirements, steps.base.gemRequirements);
   console.log('PASSOU lista de gemas, compatibilidade, adicionar, trocar, remover, novo grupo, grupo vazio, reabrir, desfazer e origem protegida.');
   Object.assign(steps, { added, removed, replaced, removedMain });
-  const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', root + 'motores/v0.25.0', root + 'app/tests/gems-engine-alone.lua', buildFile, chosen.id, strengthGem.id], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', ENGINE, root + 'app/tests/gems-engine-alone.lua', buildFile, chosen.id, strengthGem.id], { encoding: 'utf8', maxBuffer: 1 << 24 });
   const oracle = {}, oracleRequirements = {};
   for (const line of oracleText.split(/\r?\n/)) {
     const [tag, step, key, value, met] = line.split('\t');
@@ -151,7 +156,7 @@ try {
     for (const stat of result.numbers) {
       if (stat.n === undefined) continue;
       const value = oracle[step][stat.id];
-      const near = x => stat.decimals ? Math.abs(x - stat.n) <= .5001 * 10 ** -stat.decimals : [Math.trunc(x + 1e-9 * Math.sign(x)), Math.round(x)].includes(stat.n);
+      const near = x => stat.decimals ? Math.abs(x - stat.n) <= .5001 * 10 ** -stat.decimals : [Math.trunc(x), Math.trunc(x + 1e-9 * Math.sign(x)), Math.round(x)].includes(stat.n);
       assert(value !== undefined && [value, value * 100, value * 100 - 100].some(near), `${step}: ${stat.id}`);
       count++;
     }

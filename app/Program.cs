@@ -20,6 +20,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args is [EngineProcess.EngineArgument]) return EngineHost.Run();
+        EngineFiles.ApplyWaiting(); // a tested new engine comes in here, before anything uses the engine folder
         ApplicationConfiguration.Initialize();
         Application.Run(new MainWindow(new EngineProcess(), new BuildFiles(), args.FirstOrDefault()));
         return 0;

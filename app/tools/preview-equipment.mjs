@@ -6,12 +6,13 @@ import { createInterface } from 'node:readline';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, extname, sep } from 'node:path';
+import { ENGINE } from '../tests/engine-path.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const screen = resolve(root, 'app/screen');
 const shared = resolve(root, '../../Shared/poe2-app');
 const engine = spawn('py', ['-I', resolve(shared, 'prova-motor/run.py'),
-  resolve(root, 'motores/v0.25.0'), resolve(root, 'app/bridge/bridge.lua')], { windowsHide: true });
+  ENGINE, resolve(root, 'app/bridge/bridge.lua')], { windowsHide: true });
 const pending = new Map();
 let serial = 0;
 createInterface({ input: engine.stdout }).on('line', line => {

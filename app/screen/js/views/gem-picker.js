@@ -142,7 +142,7 @@ const GemPicker = (() => {
       entry.fits === false && h('p', { class: 'gp-bad' }, 'O motor diz que nenhuma habilidade deste grupo aceita este suporte.'),
       entry.unsupported && h('p', { class: 'gp-bad' }, 'O motor atual não calcula esta gema.'),
       owns(entry) && h('p', { class: 'gp-bad' }, 'Este grupo já tem esta gema.'),
-      h('p', { class: 'gp-description' }, entry.info?.description || 'Sem descrição no catálogo local.'),
+      h('p', { class: 'gp-description' }, entry.info?.description || (entry.info ? 'O jogo não traz descrição para esta gema.' : 'Sem descrição no catálogo local.')),
       h('p', { class: 'gem-requirements' }, `Entra no nível ${entry.level}.` + (needs.length ? ' Requisitos: ' + needs.join(' · ') + '.' : ''))].filter(Boolean));
     sync();
     if (hadFocus) ui.add.focus({ preventScroll: true });

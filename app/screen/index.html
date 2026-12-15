@@ -17,6 +17,7 @@
   <button id="importCode" title="Cole o código que o Path of Building gera em Export">Importar código</button>
   <button id="importPoe" title="Traz um personagem da sua conta do jogo">Importar do PoE</button>
   <button id="updatePoe" hidden title="Busca de novo este personagem no jogo e troca itens, gemas e passivas. Dá para desfazer.">Atualizar do jogo</button>
+  <button id="engineOpen" title="Mostra a versão do motor e testa uma versão nova">Motor</button>
   <button id="save" class="strong" disabled>Salvar cópia</button>
 </header>
 <div id="notice" role="alert" hidden><span></span><button id="noticeAction" hidden></button><button id="noticeClose">Fechar</button></div>
@@ -109,7 +110,17 @@
   <div class="code-actions"><button id="poeClose">Fechar</button><button id="poeSignIn" class="strong">Entrar com a conta do jogo</button><button id="poeGo" class="strong" hidden disabled>Importar</button></div>
 </dialog>
 <dialog id="gemPicker" aria-labelledby="gpTitle"></dialog>
-<footer>Contas feitas pelo motor do Path of Building Community v0.25.0 (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>
+<dialog id="engineUpdate" aria-labelledby="engineTitle">
+  <h2 id="engineTitle">Motor de cálculo</h2>
+  <p id="engineNow"></p>
+  <p class="hint">Testar baixa a versão do repositório oficial do Path of Building, roda os 4 testes do motor e mostra os números das builds de teste antes e depois. O app só troca de motor se todos os testes passarem, e a troca vale na próxima vez que ele abrir.</p>
+  <div class="engine-row"><label>Versão <input id="engineVersionInput" placeholder="v0.26.0" spellcheck="false" autocomplete="off"></label><button id="engineTest" class="strong">Testar</button></div>
+  <pre id="engineLog" hidden></pre>
+  <p id="engineProblem" class="worse" role="alert"></p>
+  <div id="engineResult"></div>
+  <div class="code-actions"><button id="engineClose">Fechar</button><button id="engineUse" class="strong" hidden>Trocar</button></div>
+</dialog>
+<footer>Contas feitas pelo motor do Path of Building Community <span id="engineVersion">v0.25.0</span> (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>
 <script src="js/texts.js"></script>
 <script src="js/dom.js"></script>
 <script src="js/catalog.js"></script>
@@ -136,6 +147,7 @@
 <script src="js/tree/tree.js"></script>
 <script src="js/import-code.js"></script>
 <script src="js/import-poe.js"></script>
+<script src="js/engine-update.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

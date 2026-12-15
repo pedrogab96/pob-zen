@@ -53,6 +53,7 @@ const Build = (() => {
       State.savedXml = r.xml;
       State.found = null;
       State.lostPassives = r.lostPassives;
+      State.lostGems = r.lostGems;
       if (!r.items.some(e => e.slot === State.slot)) State.slot = r.items[0].slot;
       Passives.setDefaultAttribute(r.attributes);
       Dom.byId('search').value = '';

@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 // OFICINA_EXE overrides the path, to test a package built somewhere else.
 export const EXE = process.env.OFICINA_EXE ?? fileURLToPath(new URL('../dist/OficinaDeBuilds/OficinaDeBuilds.exe', import.meta.url));
 
-// Starts one engine process. request(name, data) returns a promise with the reply; close() stops the process.
-export function startEngine() {
-  const child = spawn(EXE, ['--engine']), waiting = new Map();
+// Starts one engine process (of the given package). request(name, data) returns a promise with the reply; close() stops the process.
+export function startEngine(exe = EXE) {
+  const child = spawn(exe, ['--engine']), waiting = new Map();
   let lastId = 0;
   createInterface({ input: child.stdout }).on('line', line => {
     if (!line.startsWith('@@')) return;

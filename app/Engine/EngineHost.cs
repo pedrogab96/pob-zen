@@ -9,7 +9,7 @@ namespace Oficina.Engine;
 static class EngineHost
 {
     /// <summary>Folder with the engine files (src and runtime), next to the program.</summary>
-    static readonly string EngineFolder = Path.Combine(AppContext.BaseDirectory, "engine");
+    static readonly string EngineFolder = EngineFiles.Folder;
 
     /// <summary>PoB needs a deep stack.</summary>
     const int StackBytes = 16 << 20;

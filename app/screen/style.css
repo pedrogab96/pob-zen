@@ -173,9 +173,9 @@ tr.changed { background: var(--raised); }
 #treeDetail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0; }
 #treeDetail dt { color: var(--weak); }
 #treeDetail dd { margin: 0; }
-#codeImport, #poeImport { width: min(640px, calc(100vw - 32px)); padding: 18px 20px; color: var(--text); border: 3px double #655338; background: linear-gradient(120deg, #2a2922, #141715 75%); box-shadow: 0 20px 60px #000b; }
-#codeImport::backdrop, #poeImport::backdrop { background: #04050acc; }
-#codeImport h2, #poeImport h2 { font: 20px/1.3 Georgia, serif; color: #e2cca3; margin: 0 0 6px; }
+#codeImport, #poeImport, #engineUpdate { width: min(640px, calc(100vw - 32px)); padding: 18px 20px; color: var(--text); border: 3px double #655338; background: linear-gradient(120deg, #2a2922, #141715 75%); box-shadow: 0 20px 60px #000b; }
+#codeImport::backdrop, #poeImport::backdrop, #engineUpdate::backdrop { background: #04050acc; }
+#codeImport h2, #poeImport h2, #engineUpdate h2 { font: 20px/1.3 Georgia, serif; color: #e2cca3; margin: 0 0 6px; }
 #codeImport textarea, #poeImport select { width: 100%; margin-top: 10px; font: 12px/1.4 Consolas, monospace; resize: vertical; }
 #poeImport select { font: 14px/1.5 sans-serif; resize: none; }
 .poe-account { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #0003; }
@@ -190,3 +190,16 @@ button.plain { padding: 0; border: 0; background: none; color: var(--accent); fo
 #poeImport .code-actions { margin-top: 14px; }
 #codeProblem { min-height: 1.4em; margin: 6px 0; }
 .code-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#engineUpdate { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+.engine-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+.engine-row input { width: 120px; margin-left: 6px; }
+#engineLog { max-height: 140px; overflow: auto; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #0004; font: 12px/1.4 Consolas, monospace; white-space: pre-wrap; }
+#engineProblem { min-height: 1.4em; margin: 6px 0; }
+#engineResult h3 { margin: 10px 0 4px; }
+#engineResult h4 { margin: 14px 0 4px; color: #e2cca3; }
+.engine-tests, .engine-warnings { margin: 4px 0; padding-left: 18px; }
+.engine-tests li.better { color: var(--better); }
+.engine-tests li.worse { color: var(--worse); }
+.engine-diff { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.engine-diff th, .engine-diff td { padding: 3px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.engine-diff th:first-child, .engine-diff td:first-child { text-align: left; }
