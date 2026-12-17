@@ -49,8 +49,10 @@ const Build = (() => {
   function openFile(m) {
     return ask('open', { xml: m.xml, name: m.name }, r => {
       State.previous = null;
+      State.other = null;
       State.history = [];
       State.savedXml = r.xml;
+      State.filePath = m.path || '';
       State.found = null;
       State.lostPassives = r.lostPassives;
       State.lostGems = r.lostGems;
@@ -66,6 +68,12 @@ const Build = (() => {
     State.lastChange = typeof phrase === 'function' ? phrase(r) : phrase;
   }, onError);
 
+  // A change of view (the weapon set in use): the build is not edited, so it stays out of Undo and has nothing to compare.
+  const view = (command, data) => ask(command, data, () => {
+    State.previous = null;
+    State.lastChange = '';
+  });
+
   function undo(onError) {
     return ask('open', { xml: State.history.at(-1), name: State.current.name }, () => {
       State.history.pop();
@@ -77,15 +85,19 @@ const Build = (() => {
     Host.send('pending', { value: State.current.xml !== State.savedXml });
   }
 
-  function save() {
-    Host.send('save', { name: State.current.name, xml: State.current.xml });
+  // "Salvar" writes to the file the build came from; "Salvar como" (ask) and builds with no file ask for a name.
+  function save(ask) {
+    Host.send('save', { name: State.current.name, xml: State.current.xml, path: State.filePath, ask: !!ask });
   }
 
   function savedOk(m) {
     State.savedXml = m.xml;
+    State.filePath = m.path;
+    State.current.name = m.name;
+    Shell.renderHeader();
     announcePending();
     refresh();
-    Dom.notice('Cópia salva em ' + m.path);
+    Dom.notice('Build salva em ' + m.path);
   }
 
   async function searchPassives() {
@@ -105,7 +117,7 @@ const Build = (() => {
   }
 
   return {
-    init, crashed, openFile, change, undo, save, savedOk, searchPassives, searchSoon,
+    init, crashed, openFile, change, view, undo, save, savedOk, searchPassives, searchSoon,
     openDialog: () => Host.send('open'),
   };
 })();

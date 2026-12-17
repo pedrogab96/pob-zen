@@ -100,6 +100,22 @@ try {
   if (choice) assert.equal((await request('item_swap', { slot: 'Weapon 1 Swap', id: choice.id })).items.find(e => e.slot === 'Weapon 1 Swap').item.id, choice.id);
   for (const set of [0, 3, 1.5, 'x']) await assert.rejects(request('weapon_set', { set }), /inválido/);
   assert.equal((await request('weapon_set', { set: 1 })).weaponSet, 1);
+  // Full DPS: the engine sums the skills marked for it, each in its own weapon set; the screen shows that number and its parts.
+  const mine = await request('open', { xml: readFileSync(shared + 'builds-teste/Minha build atualizada - 06-01.xml', 'utf8'), name: 'dano total' });
+  const total = mine.numbers.find(n => n.id === 'FullDPS'), parts = mine.numbers.filter(n => n.id.startsWith('SkillDPS:'));
+  assert(total && total.n > 0 && parts.length > 0, 'the build has skills marked for Full DPS');
+  assert(total.n >= mine.skill.n * 0.99, `Full DPS ${total.n} is not below the main skill ${mine.skill.n}`);
+  assert(parts.every(p => p.skill && p.n > 0));
+  assert(!first.numbers.some(n => n.id === 'FullDPS'), 'a build with no skill marked has no Full DPS number');
+  // Damage of each skill: every skill counted, biggest first, and the build is left exactly as it was.
+  const each = await request('skill_damage');
+  assert(each.skills.length >= parts.length, 'lists at least the skills already in Full DPS');
+  assert(each.skills.every((s, i) => s.name && s.n > 0 && (i === 0 || each.skills[i - 1].n >= s.n)), 'sorted, with a name and a value');
+  assert(each.skills.some(s => /Comet/.test(s.name)), 'the main skill is listed');
+  assert(!each.skills.some(s => / DPS$/.test(s.name)), 'the engine sums (Best Ignite DPS and the like) are not skills');
+  const again = await request('weapon_set', { set: mine.weaponSet });
+  assert.equal(again.xml, mine.xml, 'listing skill damage did not change the build');
+  assert.equal(again.numbers.find(n => n.id === 'FullDPS').n, total.n, 'Full DPS is the same after listing');
   console.log('weapon set items:', weapons(first).join(' | '), '||', weapons(second).join(' | '));
   console.log('weapon-sets-tests: ok');
 } finally {

@@ -133,3 +133,36 @@
   .gp-detail .gem-icon-large { display: none; }
   .gp-heading h3 { font-size: 18px; }
 }
+.full-damage .gem-icon { width: 28px; height: 28px; border-width: 1px; border-radius: 50%; }
+
+/* Comparar: skills of each build, to read only */
+.compare-skills { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 18px; }
+.compare-groups h3 { margin: 0 0 8px; color: #deca9e; font-size: 15px; }
+.compare-group { border: 1px solid #68543866; background: #0b0d0b70; margin-bottom: 8px; }
+.compare-group-name { display: flex; gap: 10px; align-items: center; padding: 5px 10px; border-bottom: 1px solid #68543866; color: #deca9e; }
+.compare-gems { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+.compare-gem { display: flex; flex-direction: column; align-items: center; width: 84px; text-align: center; }
+.compare-gem small { font-size: 10px; line-height: 1.2; }
+.compare-gem small:last-child { color: #a89a78; }
+.compare-support .gem-icon { width: 42px; height: 42px; border-radius: 50%; margin: 5px 0; }
+
+/* Comparar: tree */
+.compare-tree { margin-bottom: 18px; }
+.compare-tree h3 { margin: 0 0 8px; color: #deca9e; font-size: 15px; }
+.compare-tree-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 10px; }
+.legend-mine { color: #ffaa3c; }
+.legend-other { color: #e15aff; }
+.tree-legend { margin: 0; white-space: nowrap; }
+
+/* Comparar: skills lado a lado, com as gemas diferentes em destaque */
+.compare-skills { display: block; }
+.compare-skill-head, .compare-skill-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.compare-skill-head h3 { margin: 0 0 8px; color: #deca9e; font-size: 15px; }
+.compare-group-empty { opacity: .55; border-style: dashed; }
+.compare-group-empty .compare-group-name { border-bottom: 0; }
+.compare-group-only { border-color: #e1a13c; }
+.compare-only { color: #e1a13c; }
+.compare-gem-diff { background: #e1a13c26; outline: 1px solid #e1a13c; padding: 2px 0; }
+.compare-tree-stage #treeStage { flex: none; height: 600px; }
+.compare-tree-stage { margin-top: 8px; }
+.compare-sockets { display: block; }

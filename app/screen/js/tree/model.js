@@ -15,6 +15,7 @@ const TreeModel = (() => {
       // Lines of the weapon sets (WeaponSet1, WeaponSet2, WeaponSet3), the same colours as PoB: dark red, light green, blue.
       weaponSet: { 1: '#dd0022', 2: '#33ff77', 3: '#40a0ff' },
       // The gold rim of the ascendancy nodes and their start diamond.
+      compareMine: 'rgba(255, 170, 60, 0.95)', compareOther: 'rgba(225, 90, 255, 0.95)',
       rim: 'rgba(201, 166, 74, 0.95)', rimFaded: 'rgba(107, 90, 46, 0.6)', rimDark: 'rgba(12, 10, 6, 0.9)',
       startFill: 'rgba(28, 24, 16, 0.95)', startFillFaded: 'rgba(12, 12, 12, 0.9)' },
     // The toolkit sheet that has the icon of each node type; the other two are tried when it is missing.
@@ -35,6 +36,7 @@ const TreeModel = (() => {
     selected: null,     // node in the side card (clicked)
     hovered: null,      // node under the mouse (hover card)
     preview: null,      // hover colours from the engine: { id, green: Set of path ids, red: Set of dependent ids } or null
+    compare: null,      // passives only in this build and only in the one being compared: { mine, other, otherAll: Sets of ids, otherAscend } or null
     searchText: '',     // text in the tree search box
     searchIds: null,    // ids of the nodes the search found (null: no search)
     info: new Map(),    // node id -> the engine's details for the hover card (tooltip lines, path), until the next tree

@@ -146,10 +146,29 @@ local function itemLines(item)
 	for _, group in ipairs(itemLineGroups) do
 		for _, m in ipairs(item[group] or {}) do
 			local t = item:CheckModLineVariant(m) and itemLib.formatModLine(m, false, true)
-			if t then lines[#lines + 1] = { text = StripEscapes(t), outside = m.extra ~= nil or nil } end
+			if t then lines[#lines + 1] = { text = StripEscapes(t), outside = m.extra ~= nil or nil, rune = group == "runeModLines" or nil } end
 		end
 	end
 	return lines
+end
+
+-- Rune sockets of an item, in order: the rune name ("None" for an empty socket) and the lines that rune gives, the same ones
+-- ItemClass:UpdateRunes gathers. nil when the item has no sockets.
+local function itemSockets(item)
+	if not item.itemSocketCount or item.itemSocketCount < 1 then return nil end
+	local baseType, specificType = item:GetSocketedAugmentTypes()
+	local r = array()
+	for i = 1, item.itemSocketCount do
+		local name, lines = item.runes[i] or "None", array()
+		local rune = name ~= "None" and data.itemMods.Runes[name] or nil
+		for _, kind in ipairs({ baseType, specificType }) do
+			local mod = rune and kind and rune[kind]
+			for _, line in ipairs(mod or {}) do lines[#lines + 1] = StripEscapes(line) end
+			for _, line in ipairs(mod and mod.bonded or {}) do lines[#lines + 1] = "Bonded: " .. StripEscapes(line) end
+		end
+		r[i] = { name = name, lines = lines, unknown = name ~= "None" and rune == nil or nil }
+	end
+	return r
 end
 
 -- Item slots of the Items tab, with the options that fit each one and the item in it.
@@ -167,7 +186,7 @@ local function itemSlots()
 			table.sort(options, function(a, b) return a.name < b.name end)
 			-- arm and leg slots only matter to someone who already has the piece
 			if item or options[1] or not s.slotName:match("^Arm ") and not s.slotName:match("^Leg ") then r[#r + 1] = { slot = s.slotName, label = StripEscapes(s.label or s.slotName), weaponSet = s.weaponSet, jewel = s.nodeId ~= nil or s.slotName:match("Socket") ~= nil, options = options,
-				item = item and { id = item.id, name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), text = item:BuildRaw() } or nil } end
+				item = item and { id = item.id, name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), sockets = itemSockets(item), text = item:BuildRaw() } or nil } end
 		end
 	end
 	return r
@@ -409,12 +428,22 @@ local function damageNumber(output)
 	return { n = tonumber(string.format("%.1f", v)), decimals = 1, text = StripEscapes(build:FormatStat({ fmt = ".1f" }, v)) }
 end
 
+-- PoB raises a low quality to its default (20) on a new item. Here that is only done when asked, so the numbers match the game.
+-- Returns true when the item could be raised, so the screen can offer the choice.
+local function normaliseQuality(item, raise)
+	local before = item.quality
+	item:NormaliseQuality()
+	local raisable = item.quality ~= (before or 0)
+	if not raise then item.quality = before or 0 end
+	return raisable or nil
+end
+
 -- A pasted item before it is equipped: where it fits and the numbers with and without it, from PoB's own compare calculator.
 -- keep = copy the runes and anointment of the item now in the slot (PoB's "Copy Current").
 local function pastedItem(p)
 	local tab = build.itemsTab
 	local item = readItem(p.text)
-	item:NormaliseQuality()
+	local raisable = normaliseQuality(item, p.quality20)
 	item:BuildModList()
 	local slots = array()
 	for _, s in ipairs(tab.orderedSlots) do
@@ -433,7 +462,7 @@ local function pastedItem(p)
 	slot = slot or #slots == 1 and slots[1].slot or nil
 	if slot and not tab:IsItemValidForSlot(item, slot) then error("Este item não cabe aí. Escolha outro espaço.", 0) end
 	if slot and p.keep then tab:CopyAnointsAndAugments(item, true, true, slot) end
-	return item, slots, slot
+	return item, slots, slot, raisable
 end
 
 -- Numbers of the build with and without the item in the slot, from PoB's compare calculator. The build does not change.
@@ -450,8 +479,8 @@ local function compareItem(r, item, slot)
 end
 
 function commands.item_preview(p)
-	local item, slots, slot = pastedItem(p)
-	local r = { item = { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item) }, slots = slots, slot = slot }
+	local item, slots, slot, raisable = pastedItem(p)
+	local r = { raisable = raisable, item = { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), sockets = itemSockets(item) }, slots = slots, slot = slot }
 	return slot and compareItem(r, item, slot) or r
 end
 
@@ -466,12 +495,20 @@ function commands.item_paste(p)
 	return state()
 end
 
+-- The item goes to the build's item list and stays there, not worn (the shortcut in the game). Saving is up to the person.
+function commands.item_store(p)
+	local item = pastedItem(p)
+	build.itemsTab:AddItem(item, true)
+	recalculate()
+	return state()
+end
+
 -- newItem = pasted item with no preview; without newItem = edit of the item already in the slot
 function commands.item_text(p)
 	local tab, s = build.itemsTab, itemSlot(p.slot)
 	local item = readItem(p.text)
 	local previous = tab.items[s.selItemId]
-	if p.newItem then item:NormaliseQuality() elseif previous then item.id = previous.id end
+	if p.newItem then normaliseQuality(item, p.quality20) elseif previous then item.id = previous.id end
 	item:BuildModList()
 	if not tab:IsItemValidForSlot(item, s.slotName) then error("Este item não cabe em " .. p.slot .. ".", 0) end
 	tab:AddItem(item, true)
@@ -628,6 +665,37 @@ function commands.weapon_set(p)
 		recalculate()
 	end
 	return state()
+end
+
+-- Damage of every skill gem: the engine's own Full DPS pass with every enabled gem group counted, one line per skill.
+-- Only skills that are a gem socketed in the build are listed: the weapon's default attack, skills granted by the engine
+-- (like Shade Dash, the dash of Shadow Assault) and its "Best Ignite DPS"-style sums are left out.
+-- The "include in Full DPS" marks of the build are put back afterwards, so nothing in the build changes.
+function commands.skill_damage()
+	local groups, marks = build.skillsTab.socketGroupList, {}
+	for i, group in ipairs(groups) do
+		marks[i] = group.includeInFullDPS
+		if group.enabled ~= false and group.source ~= "Default Attack" then group.includeInFullDPS = true end
+	end
+	local ok, result = pcall(build.calcsTab.calcs.calcFullDPS, build, "CALCULATOR", {}, {})
+	for i, group in ipairs(groups) do groups[i].includeInFullDPS = marks[i] end
+	if not ok then error("O motor não conseguiu calcular o dano de cada skill. " .. tostring(result), 0) end
+	local socketed = {}
+	for _, group in ipairs(groups) do
+		if group.source ~= "Default Attack" then
+			for _, gem in ipairs(group.gemList) do socketed[gem.nameSpec] = true end
+		end
+	end
+	local skills = array()
+	for _, k in ipairs(result.skills) do
+		if socketed[k.name] then
+			local total = k.dps * (k.count or 1)
+			skills[#skills + 1] = { name = k.name, skillPart = k.skillPart, count = k.count or 1, source = k.source or k.trigger,
+				n = tonumber(string.format("%.1f", total)), text = StripEscapes(build:FormatStat({ fmt = ".1f" }, total)) }
+		end
+	end
+	table.sort(skills, function(a, b) return a.n > b.n end)
+	return { skills = skills }
 end
 
 local function editableGem(p)

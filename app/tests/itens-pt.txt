@@ -1,0 +1,139 @@
+Classe do Item: Peitorais
+Raridade: Raro
+Mortalha Devastação
+Jaqueta Clandestina
+--------
+Evasão: 347 (augmented)
+Escudo de Energia: 113 (augmented)
+--------
+Requer: Nível 54, 48 Des, 48 Int
+--------
+Nível do Item: 56
+--------
+{ Modificador de Prefixo "da Marquesa"(Nível: 5) }
++43(43-46) de espírito
+{ Modificador de Prefixo "do Trovador"(Nível: 4) — Vida, Evasão, Escudo de Energia }
+Evasão e escudo de energia aumentados em 23(21-26)%
++22(20-25) de vida máxima
+{ Modificador de Prefixo "da Assombração"(Nível: 3) — Evasão, Escudo de Energia }
++23(22-29) de evasão
++10(9-10) de escudo de energia máximo
+Evasão e escudo de energia aumentados em 27(27-32)%
+{ Modificador de Sufixo "da Selagem"(Nível: 5) — Físico, Afecção }
+Duração de sangramento em você reduzida em 39(40-36)%
+{ Modificador de Sufixo "do Temporal"(Nível: 5) — Elemental, Eletricidade, Resistência }
++25(21-25)% à resistência a dano elétrico
+{ Modificador de Sufixo "do Yeti"(Nível: 5) — Elemental, Frio, Resistência }
++21(21-25)% à resistência a dano de frio
+=====
+Classe do Item: Arcos
+Raridade: Raro
+Canção Matança
+Arco de Artilharia
+--------
+Dano Físico: 45-82 (augmented)
+Dano Elemental: 5-9 (fire), 2-50 (lightning)
+Chance de Golpe Crítico: 5.00%
+Ataques por Segundo: 1.25 (augmented)
+--------
+Requer: Nível 45, 80 Des
+--------
+Nível do Item: 45
+--------
+{ Modificador Implícito }
+Habilidades de chuva de arco disparam uma quantidade de projéteis aumentada em 50%
+--------
+{ Modificador de Prefixo "Crepitante"(Nível: 7) — Dano, Elemental, Eletricidade, Ataque }
+Adiciona de 2(1-2) a 50(36-52) de dano elétrico
+{ Modificador de Prefixo "Pesado"(Nível: 8) — Dano, Físico, Ataque }
+Dano físico aumentado em 44(40-49)%
+{ Modificador de Prefixo "Fumegante"(Nível: 9) — Dano, Elemental, Fogo, Ataque }
+Adiciona de 5(4-6) a 9(7-10) de dano de fogo
+{ Modificador de Sufixo "do Brilho"(Nível: 3) — Ataque }
++16(10-20) de precisão
+Campo de visão aumentado em 5%
+{ Modificador de Sufixo "de Facilidade"(Nível: 4) — Ataque, Velocidade }
+Velocidade de ataque aumentada em 9(8-10)%
+=====
+Classe do Item: Elmos
+Raridade: Único
+Calçamento de Erian
+Elmo Protegido
+--------
+Armadura: 69 (augmented)
+Evasão: 61 (augmented)
+Escudo de Energia: 2 (augmented)
+--------
+Requer: Nível 11, 11 For, 11 Des
+--------
+Nível do Item: 40
+--------
+{ Modificador Único — Armadura }
++27(0-40) de armadura
+{ Modificador Único — Evasão }
++27(0-30) de evasão
+{ Modificador Único — Escudo de Energia }
++2(0-20) de escudo de energia máximo
+{ Modificador Único — Ataque }
++14(0-60) de precisão
+{ Modificador Único — Vida }
++26(0-30) de vida máxima
+{ Modificador Único — Mana }
++11(0-20) de mana máximo
+{ Modificador Único — Queda }
+Raridade de itens encontrados aumentada em 20(0-20)%
+{ Modificador Único — Crítico }
+Chance de golpe crítico aumentada em 20(0-30)%
+{ Modificador Único — Atributo }
++3(0-10) à Força
+{ Modificador Único — Atributo }
++2(0-10) à Destreza
+{ Modificador Único — Atributo }
++3(0-10) à Inteligência
+{ Modificador Único — Fogo }
++0(0-10)% à resistência a dano de fogo
+{ Modificador Único — Frio }
++1(0-10)% à resistência a dano de frio
+{ Modificador Único — Eletricidade }
++3(0-10)% à resistência a dano elétrico
+{ Modificador Único — Vida }
+3.4(0-6) de regeneração de vida por segundo
+--------
+Às vezes, consertar seu equipamento
+pode sair do controle.
+
+=====
+Classe do Item: Varinhas
+Raridade: Único
+Você não pode usar este item. Os efeitos serão ignorados.
+--------
+Vocação do Caça-runas
+Forcado Rúnico
+--------
+Qualidade: +20% (augmented)
+--------
+Requer: Nível 65, 114 (unmet) Int
+--------
+Encaixes: S S S S S 
+--------
+Nível do Item: 86
+--------
+Ganha 21% do dano como dano adicional de todos os elementos (rune)
+Dano mágico aumentado em 180% (rune)
++3 ao nível de todas as habilidades de magia (rune)
+Chance de golpe crítico de magias aumentada em 84% (rune)
+Após gastar 200 de mana, sua próxima habilidade de planta receberá crescimento descontrolado (rune)
+--------
+Concede Habilidade: A Resposta das Estrelas nível 20
+--------
+{ Modificador Único }
+Apenas runas podem ser encaixados neste item — Valor não escalável
+{ Modificador Único }
+Efeito de runas encaixadas aumentado em 200(100)% — Valor não escalável
+--------
+Forjada a partir de um metal antigo,
+feita a partir das próprias estrelas.
+É um meio de invocá-las
+para quem for capaz de dominá-la.
+--------
+Corrompido

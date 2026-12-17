@@ -57,7 +57,9 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/__preview/host.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(bootstrap); return; }
     if (url.pathname === '/__preview/build') {
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({name:'Zencritic', xml:await readFile(resolve(shared, 'builds-teste/Zencritic.xml'), 'utf8')})); return;
+      const file = process.argv[3] ?? 'Zencritic';  // a file of builds-teste, without .xml
+      if (/[\\/]/.test(file)) throw new Error('Nome de build inválido');
+      res.end(JSON.stringify({name: file, xml:await readFile(resolve(shared, `builds-teste/${file}.xml`), 'utf8')})); return;
     }
     if (url.pathname === '/__preview/engine' && req.method === 'POST') {
       if (req.headers.origin !== `http://127.0.0.1:${port}`) { res.writeHead(403); res.end(); return; }

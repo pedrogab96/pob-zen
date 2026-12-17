@@ -11,6 +11,17 @@ const Items = (() => {
   const baseSlot = slot => slot.replace(/ (Swap|Set 3)$/, '');
   const place = e => slotName(e.label) + (e.weaponSet > 1 ? ` (conjunto ${ROMAN[e.weaponSet]})` : '');
 
+  // A round socket like the game's: the rune artwork inside, or a dark ring when empty
+  const runeImages = new Map();
+  function socket(s) {
+    const node = h('span', { class: 'rune-socket' + (s.name === 'None' ? ' is-empty' : ''), title: s.name === 'None' ? 'Encaixe vazio' : s.name });
+    if (s.name === 'None') return node;
+    if (!runeImages.has(s.name)) runeImages.set(s.name, Catalog.runeImage(s.name).catch(() => null));
+    runeImages.get(s.name).then(path => { if (path) node.append(h('img', { src: path, alt: '', draggable: 'false' })); });
+    return node;
+  }
+  const runeDots = item => h('span', { class: 'rune-dots' }, item.sockets.map(socket));
+
   // Images already found are drawn at once; the "loading" text only shows after a real wait.
   const images = new Map();
   const imageKey = item => [item.name, item.title, item.baseName, item.rarity].join('|');
@@ -21,6 +32,7 @@ const Items = (() => {
     const fallback = h('span', { class: 'art-missing' });
     fallback.hidden = true;
     frame.append(fallback);
+    if (item.sockets) frame.append(runeDots(item));
     const say = text => { fallback.textContent = text; fallback.hidden = false; };
     const wait = setTimeout(() => say('Carregando imagem…'), WAIT_MS);
     const show = result => {
@@ -47,7 +59,7 @@ const Items = (() => {
   function renderSlots() {
     const now = State.current, next = new Map();
     const slotButton = e => {
-      const key = JSON.stringify([e.label, e.weaponSet, e.item && [e.item.id, e.item.name, e.item.baseName, e.item.rarity]]);
+      const key = JSON.stringify([e.label, e.weaponSet, e.item && [e.item.id, e.item.name, e.item.baseName, e.item.rarity, e.item.sockets?.map(s => s.name)]]);
       const old = buttons.get(e.slot), node = old?.key === key ? old.node : newSlotButton(e);
       next.set(e.slot, { key, node });
       return node;
@@ -98,10 +110,23 @@ const Items = (() => {
         h('small', {}, name), h('h3', {}, it ? splitName(it)[0] : 'Nenhum item aqui'),
         h('p', { class: 'hint' }, it && (it.baseName ?? splitName(it)[1]))),
       h('div', { class: 'item-showcase' + (accessory ? ' item-showcase-small' : '') }, artwork(it, true, accessory)),
-      h('ul', { class: 'lines item-modifiers' }, it ? it.lines.map(Dom.statLine) : h('li', { class: 'hint' }, 'Este espaço está vazio. Cole um item para equipar.')),
-      h('div', { class: 'modes' }, (it || options.length > 0) && modeButton('swap', 'Trocar ou tirar'), it && modeButton('edit', 'Editar'), modeButton('paste', 'Colar outro item')),
+      sockets(it),
+      h('ul', { class: 'lines item-modifiers' }, it ? modifiers(it).map(Dom.statLine) : h('li', { class: 'hint' }, 'Este espaço está vazio. Cole um item para equipar.')),
+      h('div', { class: 'modes' }, (it || options.length > 0) && modeButton('swap', 'Trocar ou tirar'), it && modeButton('edit', 'Editar'), modeButton('paste', 'Colar outro item'),
+        it && h('button', { onclick: () => Trade.open(it) }, 'Preço no trade')),
       h('div', { id: 'item-action' }));
     renderMode();
+  }
+
+  // Rune lines are shown in their socket; only the ones the engine does not count stay in the list, with the warning
+  const modifiers = item => item.sockets ? item.lines.filter(l => !l.rune || l.outside) : item.lines;
+
+  // The rune sockets of an item: each one with its rune, or empty
+  function sockets(item) {
+    if (!item?.sockets) return '';
+    return h('ul', { class: 'rune-sockets', 'aria-label': 'Encaixes de runa' }, item.sockets.map(s => s.name === 'None'
+      ? h('li', { class: 'is-empty' }, socket(s), h('span', {}, 'Encaixe vazio'))
+      : h('li', {}, socket(s), h('span', {}, h('strong', {}, s.name), s.unknown ? h('small', {}, 'O motor não conhece esta runa e não conta o efeito dela.') : s.lines.map(line => h('small', {}, line))))));
   }
 
   // PoB's I / II buttons: the engine shows and counts one weapon set at a time
@@ -109,7 +134,7 @@ const Items = (() => {
     if (now.weaponSets < 2) return '';
     const use = async set => {
       const was = now.items.find(x => x.slot === State.slot);
-      if (!await Build.change(`Conjunto de armas ${ROMAN[set]} em uso`, 'weapon_set', { set })) return;
+      if (!await Build.view('weapon_set', { set })) return;
       if (was?.weaponSet) State.slot = State.current.items.find(x => x.weaponSet === set && baseSlot(x.slot) === baseSlot(was.slot))?.slot ?? State.slot;
       render();
     };
@@ -117,7 +142,7 @@ const Items = (() => {
     return h('div', { class: 'weapon-sets' },
       h('div', { role: 'group', 'aria-label': 'Conjunto de armas em uso' }, h('span', {}, 'Conjunto de armas'),
         Array.from({ length: now.weaponSets }, (_, i) => i + 1).map(set => h('button', { 'aria-pressed': String(set === now.weaponSet),
-          title: set === now.weaponSet ? `Conjunto ${ROMAN[set]} em uso` : `Usar o conjunto ${ROMAN[set]} e comparar`, onclick: () => set !== now.weaponSet && use(set) }, ROMAN[set]))),
+          title: set === now.weaponSet ? `Conjunto ${ROMAN[set]} em uso` : `Ver o conjunto ${ROMAN[set]}: os números passam a ser dele`, onclick: () => set !== now.weaponSet && use(set) }, ROMAN[set]))),
       h('p', { class: 'hint' }, other ? `A habilidade principal só usa o conjunto ${ROMAN[now.calcWeaponSet]}. Os números são desse conjunto.` : 'Os números da build são do conjunto em uso.'));
   }
 
@@ -272,7 +297,7 @@ const Items = (() => {
 
   // Paste: the engine reads the item, finds where it fits and shows the numbers before and after, without changing the build.
   // Only the button "Equipar" changes it. Ctrl+V anywhere on this tab starts here.
-  const paste = { text: '', slot: null, keep: false, result: null, error: '', serial: 0 };
+  const paste = { text: '', slot: null, keep: false, quality20: false, result: null, error: '', serial: 0, english: '', unknown: [] };
   const PREVIEW_WAIT_MS = 400;
   let typing;
 
@@ -284,12 +309,77 @@ const Items = (() => {
       typing = setTimeout(() => { paste.slot = null; preview(area.value); }, PREVIEW_WAIT_MS);
     });
     return h('div', { class: 'action' },
-      h('p', { class: 'hint' }, 'No jogo, pare o mouse sobre o item e aperte Ctrl+C. Aqui, aperte Ctrl+V em qualquer ponto da tela. Também serve item do trade ou do Path of Building, em inglês.'),
+      h('p', { class: 'hint' }, 'No jogo, pare o mouse sobre o item e aperte Ctrl+C. Aqui, aperte Ctrl+V em qualquer ponto da tela. Pode ser em português ou em inglês, do jogo, do trade ou do Path of Building.'),
       area, h('div', { id: 'paste-preview', 'aria-live': 'polite' }, previewContent()));
   }
 
+  // The shortcuts in the game bring the item under the mouse here, but the answer goes to the card over the game (the window stays where it is):
+  // Ctrl+D opens the price window with the effect on the build, Ctrl+Alt+D keeps the item in the build's item list.
+  const card = (title, lines) => Host.send('overlay', { title, lines });
+
+  async function fromGame(text, store) {
+    if (!State.current) return card('Abra uma build', ['Abra uma build no aplicativo para olhar itens do jogo.']);
+    try {
+      const { text: english } = await ItemPt.english(text);
+      if (store) {
+        const done = await Build.change('Item guardado na lista de itens', 'item_store', { text: english }, message => card('Não guardei', [message]));
+        if (done) card('Item guardado', ['Está na lista de itens da build, sem equipar.', 'Salve a build para manter.']);
+        return;
+      }
+      const r = await Engine.request('item_preview', { text: english, prefer: State.slot }, { quiet: true });
+      const lines = [];
+      if (r.damage?.after) {
+        const d = Dom.difference(r.damage.after, r.damage.before);
+        lines.push(`Dano: ${r.damage.before.text} → ${r.damage.after.text}${d ? ` (${d.text})` : ''}`);
+        const ehp = r.after.find(x => x.id === 'TotalEHP'), was = r.before.find(x => x.id === 'TotalEHP');
+        if (ehp) { const e = Dom.difference(ehp, was); lines.push(`EHP: ${was.text} → ${ehp.text}${e ? ` (${e.text})` : ''}`); }
+        lines.push(`Se usado em: ${place({ label: r.slots.find(s => s.slot === r.slot)?.label ?? r.slot, weaponSet: r.slots.find(s => s.slot === r.slot)?.weaponSet })}`);
+      } else lines.push(r.slots.length > 1 ? 'Cabe em mais de um espaço: abra o aplicativo para escolher e comparar.' : 'Sem comparação para este item.');
+      Host.send('tradeOverlay', { item: r.item, lines }); // the window over the game, with the item to search on the trade site
+    } catch (error) {
+      card('Não consegui ler o item', [error.message || 'Tente de novo.']);
+    }
+  }
+
+  // The market price of a unique item comes from the game's trade site (the app asks once per item; the answer arrives as "price").
+  // It is an estimate by name only and is not an engine number, so the box says so.
+  function askPrice(item) {
+    if (item.rarity !== 'UNIQUE') { paste.price = null; return; }
+    const name = item.name.replace(', ' + item.baseName, ''); // the engine's name carries the base type; the trade site wants the name alone
+    const key = name + '|' + item.baseName;
+    if (paste.price?.key === key) return;
+    paste.price = { key, waiting: true };
+    Host.send('price', { name, baseName: item.baseName });
+  }
+
+  function showPrice(answer) {
+    if (paste.price?.key !== answer.key) return;
+    paste.price = answer;
+    drawPreview();
+  }
+
+  // One line with the price: the cheapest listing, the middle of the cheapest ten and how many there are.
+  function priceText(p) {
+    const worth = divine => divine >= 1 || !p.exaltedPerDivine
+      ? `${divine.toLocaleString('pt-BR', { maximumFractionDigits: divine >= 10 ? 0 : 1 })} divine`
+      : `${(divine * p.exaltedPerDivine).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} exalted`;
+    const listed = p.divine ?? [];
+    return p.error ?? (!listed.length ? 'Nenhum anúncio com preço agora.'
+      : `a partir de ${worth(listed[0])}. No meio dos ${listed.length} mais baratos: ${worth(listed[Math.floor(listed.length / 2)])}. ${p.total} anúncios na liga ${p.league}.`);
+  }
+
+  function priceBox() {
+    const p = paste.price;
+    if (!p) return null;
+    return h('div', { class: 'price-box' },
+      h('strong', {}, 'Preço no mercado (estimativa)'),
+      p.waiting ? h('p', {}, 'Buscando o preço no site de troca do jogo…')
+        : h('p', {}, priceText(p).replace(/^./, c => c.toUpperCase())),
+      h('small', {}, 'Vem do site de troca do jogo, não do motor. Só olha o nome do item, não os mods nem a qualidade. Precisa de internet.'));
+  }
+
   function startPaste(text) {
-    Object.assign(paste, { text, slot: null, keep: false, result: null, error: '' });
+    Object.assign(paste, { text, slot: null, keep: false, quality20: false, result: null, error: '', price: null });
     State.mode = 'paste';
     renderItem();
     preview(text);
@@ -300,9 +390,13 @@ const Items = (() => {
     const n = ++paste.serial;
     if (!text.trim()) { paste.result = null; paste.error = ''; return drawPreview(); }
     try {
-      const r = await Engine.request('item_preview', { text, slot: paste.slot ?? undefined, prefer: State.slot, keep: paste.keep }, { quiet: true });
+      const { text: english, unknown } = await ItemPt.english(text);
+      if (n !== paste.serial) return;
+      Object.assign(paste, { english, unknown });
+      const r = await Engine.request('item_preview', { text: english, slot: paste.slot ?? undefined, prefer: State.slot, keep: paste.keep, quality20: paste.quality20 }, { quiet: true });
       if (n !== paste.serial) return;
       Object.assign(paste, { result: r, error: '' });
+      askPrice(r.item);
       if (r.slot && r.slot !== State.slot && State.mode === 'paste') { State.slot = r.slot; markSelected(); renderItem(); return; }
     } catch (error) {
       if (n !== paste.serial || !error.message) return;
@@ -321,18 +415,25 @@ const Items = (() => {
     const choose = slot => () => { paste.slot = slot; preview(paste.text); };
     const equip = () => {
       State.slot = r.slot;
-      Build.change(`${place(target)}: ${r.item.name} colado`, 'item_paste', { text: paste.text, slot: r.slot, keep: paste.keep });
+      Build.change(`${place(target)}: ${r.item.name} colado`, 'item_paste', { text: paste.english, slot: r.slot, keep: paste.keep, quality20: paste.quality20 });
     };
     return h('div', { class: 'paste-result' },
       h('h4', { class: 'r-' + r.item.rarity }, r.item.name),
-      h('ul', { class: 'lines item-modifiers' }, r.item.lines.map(Dom.statLine)),
+      priceBox(),
+      paste.unknown.length > 0 && h('div', { class: 'paste-error', role: 'alert' },
+        h('p', {}, 'Comparação incompleta: não reconheci estas linhas, e elas ficaram fora da conta.'),
+        h('ul', {}, paste.unknown.map(line => h('li', {}, line)))),
+      sockets(r.item),
+      (r.raisable || paste.quality20) && h('label', { class: 'paste-keep' }, h('input', { type: 'checkbox', checked: paste.quality20, onchange: event => { paste.quality20 = event.target.checked; preview(paste.text); } }),
+        ' Subir a qualidade para 20% (o item colado está com menos)'),
+      h('ul', { class: 'lines item-modifiers' }, modifiers(r.item).map(Dom.statLine)),
       r.slots.length > 1 && h('div', { class: 'paste-slots', role: 'group', 'aria-label': 'Onde equipar' }, h('span', {}, 'Onde equipar:'),
         r.slots.map(s => h('button', { 'aria-pressed': String(s.slot === r.slot), onclick: choose(s.slot) }, place(s), h('small', {}, s.item ? ` no lugar de ${s.item}` : ' vazio')))),
       !target ? h('p', { class: 'hint' }, 'Este item serve em mais de um espaço. Escolha onde equipar para ver a comparação.') : [
         target.keep && h('label', { class: 'paste-keep' }, h('input', { type: 'checkbox', checked: paste.keep, onchange: event => { paste.keep = event.target.checked; preview(paste.text); } }),
           ` Manter as runas e a unção de ${target.item}`),
         ...compareTable(r, place(target), 'Com este item'),
-        h('button', { id: 'apply', class: 'strong', onclick: equip }, 'Equipar')]);
+        h('button', { id: 'apply', class: 'strong', onclick: equip }, paste.unknown.length ? 'Equipar mesmo incompleto' : 'Equipar')]);
   }
 
   document.addEventListener('paste', event => {
@@ -343,5 +444,5 @@ const Items = (() => {
     startPaste(text);
   });
 
-  return { render };
+  return { render, fromGame, showPrice };
 })();

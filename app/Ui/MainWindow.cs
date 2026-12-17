@@ -23,7 +23,11 @@ sealed class MainWindow : Form
     readonly Dialogs dialogs;
     readonly PoeAccount poe;
     readonly EngineUpdate engineUpdate;
+    readonly TradePrice tradePrice;
     readonly string? initialFile;
+    GameHotkey? gameHotkey;
+    readonly ItemOverlay overlay = new();
+    readonly TradeOverlay tradeOverlay;
 
     public MainWindow(IEngine engine, BuildFiles files, string? initialFile)
     {
@@ -33,6 +37,8 @@ sealed class MainWindow : Form
         screen = new WebScreen(view);
         dialogs = new Dialogs(this);
         engineUpdate = new EngineUpdate(PostToScreen);
+        tradePrice = new TradePrice(message => { PostToScreen(message); tradeOverlay!.Post(message); });
+        tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()));
         poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
 
         Text = AppInfo.Title;
@@ -48,8 +54,25 @@ sealed class MainWindow : Form
         engine.Crashed += () => PostToScreen(new JsonObject { ["type"] = "engineCrashed" });
 
         Load += async (_, _) => await Prepare();
+        HandleCreated += (_, _) => gameHotkey ??= new GameHotkey(Handle);
         FormClosing += (_, e) => e.Cancel = !CanDiscardChanges("Fechar mesmo assim?");
-        FormClosed += (_, _) => { engine.Stop(); engineUpdate.Stop(); };
+        FormClosed += (_, _) => { engine.Stop(); engineUpdate.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); tradeOverlay.Dispose(); };
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == GameHotkey.WmHotkey) _ = ShowGameItem(store: (int)m.WParam == GameHotkey.StoreId);
+    }
+
+    /// <summary>The shortcuts in the game: copy the item under the mouse, then show a card over the game with its price and effect (Ctrl+D)
+    /// or keep it in the build's item list (Ctrl+Alt+D). The game stays in front.</summary>
+    async Task ShowGameItem(bool store)
+    {
+        var text = await GameHotkey.CopyItemAsync();
+        if (text == null) { overlay.ShowItem("Nenhum item", ["Pare o mouse sobre o item e aperte o atalho de novo."]); return; }
+        overlay.ShowItem(store ? "Guardando o item na build…" : "Lendo o item…", ["Um momento."]);
+        PostToScreen(new JsonObject { ["type"] = "gameItem", ["text"] = text, ["store"] = store });
     }
 
     static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OficinaDeBuilds");
@@ -59,6 +82,7 @@ sealed class MainWindow : Form
         try
         {
             await screen.StartAsync(DataFolder, Path.Combine(AppContext.BaseDirectory, "screen"));
+            await tradeOverlay.StartAsync(DataFolder, Path.Combine(AppContext.BaseDirectory, "screen"));
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -77,7 +101,7 @@ sealed class MainWindow : Form
         router.On("engine", m => engine.Send(m["data"]!.ToJsonString()));
         router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });
         router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
-        router.On("open", _ => BeginInvoke(new Action(ChooseAndOpenBuild)));
+        router.On("open", m => BeginInvoke(new Action(() => ChooseAndOpenBuild((bool?)m["compare"] ?? false))));
         router.On("poeSession", m => PostToScreen(new JsonObject { ["type"] = "poeSession", ["signedIn"] = poe.IsSignedIn }));
         router.On("poeSignOut", m => { poe.SignOut(); PostToScreen(new JsonObject { ["type"] = "poeSignedOut" }); });
         router.On("poeCharacters", m => _ = AskPoe(async () =>
@@ -104,23 +128,28 @@ sealed class MainWindow : Form
                 return new JsonObject { ["type"] = "poeUpdated", ["who"] = name, ["character"] = character };
             });
         });
+        router.On("overlay", m => BeginInvoke(new Action(() => overlay.ShowItem((string)m["title"]!, m["lines"]!.AsArray().Select(x => (string)x!)))));
+        router.On("tradeOverlay", m => BeginInvoke(new Action(() => { overlay.Hide(); tradeOverlay.ShowItem(m["item"]!, m["lines"]!.AsArray().Select(x => (string)x!)); })));
+        router.On("price", m => _ = tradePrice.LookupAsync((string)m["name"]!, (string)m["baseName"]!));
+        router.On("tradeSearch", m => _ = tradePrice.SearchAsync(m.AsObject()));
         router.On("engineInfo", _ => PostToScreen(engineUpdate.Info()));
         router.On("engineLatest", m => _ = engineUpdate.LatestAsync());
         router.On("engineTest", m => engineUpdate.Run((string?)m["version"] ?? "", (bool?)m["use"] ?? false));
-        router.On("save", m => BeginInvoke(new Action(() => SaveCopy((string)m["name"]!, (string)m["xml"]!))));
+        router.On("save", m => BeginInvoke(new Action(() => SaveBuild((string)m["name"]!, (string)m["xml"]!, (string)m["path"]!, (bool)m["ask"]!))));
     }
 
     bool CanDiscardChanges(string question) =>
         !session.HasUnsavedChanges || dialogs.Confirm("Há mudanças que você não salvou. " + question);
 
-    void ChooseAndOpenBuild()
+    /// <summary>With <paramref name="compare"/> the file is only read to be compared, so unsaved changes are not at risk.</summary>
+    void ChooseAndOpenBuild(bool compare)
     {
-        if (!CanDiscardChanges("Abrir outra build mesmo assim?")) return;
+        if (!compare && !CanDiscardChanges("Abrir outra build mesmo assim?")) return;
         var path = dialogs.ChooseFileToOpen(files.Folder);
-        if (path != null) OpenBuild(path);
+        if (path != null) OpenBuild(path, compare);
     }
 
-    void OpenBuild(string path)
+    void OpenBuild(string path, bool compare = false)
     {
         try
         {
@@ -128,9 +157,8 @@ sealed class MainWindow : Form
             var xml = BuildFiles.ReadText(path);
             PostToScreen(new JsonObject
             {
-                ["type"] = "file", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml,
+                ["type"] = "file", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml, ["compare"] = compare,
             });
-            session.Open(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -138,19 +166,19 @@ sealed class MainWindow : Form
         }
     }
 
-    void SaveCopy(string buildName, string xml)
+    /// <summary>"Salvar" writes to the file the build came from (<paramref name="path"/>); with no file, or for "Salvar como", the person chooses one.</summary>
+    void SaveBuild(string buildName, string xml, string path, bool ask)
     {
-        var path = dialogs.ChooseSaveFile(files.SuggestCopyName(buildName), files.Folder);
-        if (path == null) return;
-        if (session.IsOpenedFile(path))
+        if (ask || path == "")
         {
-            ReportError("Esse é o arquivo que você abriu. Escolha outro nome: esta versão só salva em cópia.");
-            return;
+            var chosen = dialogs.ChooseSaveFile(files.SuggestCopyName(buildName), files.Folder);
+            if (chosen == null) return;
+            path = chosen;
         }
         try
         {
             BuildFiles.WriteText(path, xml);
-            PostToScreen(new JsonObject { ["type"] = "saved", ["path"] = path, ["xml"] = xml });
+            PostToScreen(new JsonObject { ["type"] = "saved", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

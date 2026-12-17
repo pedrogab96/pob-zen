@@ -10,13 +10,17 @@ namespace Oficina.Ui;
 sealed class WebScreen
 {
     const string Origin = "https://oficina.local/";
-    const string StartPage = Origin + "index.html";
     const string VirtualHost = "oficina.local";
     readonly WebView2 view;
+    readonly string startPage;
 
     public event Action<JsonNode>? MessageReceived;
 
-    public WebScreen(WebView2 view) => this.view = view;
+    public WebScreen(WebView2 view, string page = "index.html")
+    {
+        this.view = view;
+        startPage = Origin + page;
+    }
 
     /// <summary>Starts WebView2 and opens the first page. Throws WebView2RuntimeNotFoundException if WebView2 is missing.</summary>
     public async Task StartAsync(string userDataFolder, string screenFolder)
@@ -30,7 +34,7 @@ sealed class WebScreen
         core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin);
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.WebMessageReceived += (_, e) => MessageReceived?.Invoke(JsonNode.Parse(e.WebMessageAsJson)!);
-        core.Navigate(StartPage);
+        core.Navigate(startPage);
     }
 
     public void PostJson(string json) => view.CoreWebView2?.PostWebMessageAsJson(json);

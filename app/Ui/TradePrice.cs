@@ -1,0 +1,263 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Oficina.Ui;
+
+/// <summary>
+/// Market price of a unique item, from the game's public trade site (no account, no key). It is a market estimate, not an engine number.
+/// One lookup = one search + one fetch of the 10 cheapest listings. The site limits requests, so calls are spaced, a "wait" answer
+/// is obeyed, and each answer is kept for ten minutes. Prices in other currencies are turned into divine with poe.ninja's rates.
+/// </summary>
+sealed class TradePrice(Action<JsonObject> post)
+{
+    const string Trade = "https://www.pathofexile.com/api/trade2/";
+    const string Rates = "https://poe.ninja/poe2/api/economy/exchange/current/overview?type=Currency&league=";
+    static readonly TimeSpan Keep = TimeSpan.FromMinutes(10), Gap = TimeSpan.FromMilliseconds(2200);
+    const int Listings = 10, Shown = 20, FetchAtOnce = 10;
+
+    readonly HttpClient http = Client();
+    readonly SemaphoreSlim turn = new(1, 1);
+    readonly Dictionary<string, (DateTime at, JsonObject answer)> kept = new();
+    DateTime lastCall = DateTime.MinValue, blockedUntil = DateTime.MinValue;
+    string? league;
+    Dictionary<string, List<(string id, string type, bool local)>>? stats;
+    HashSet<string>? gearBases;
+
+    static HttpClient Client()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("OficinaDeBuilds/1.0");
+        return client;
+    }
+
+    public async Task LookupAsync(string name, string type)
+    {
+        var key = name + "|" + type;
+        var answer = new JsonObject { ["type"] = "price", ["key"] = key };
+        await turn.WaitAsync();
+        try
+        {
+            if (kept.TryGetValue(key, out var old) && DateTime.UtcNow - old.at < Keep) { post(Merge(answer, old.answer)); return; }
+            var result = await Ask(name, type);
+            if (result["error"] == null) kept[key] = (DateTime.UtcNow, result);
+            post(Merge(answer, result));
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            answer["error"] = Failure(e);
+            post(answer);
+        }
+        finally { turn.Release(); }
+    }
+
+    static string Failure(Exception e) => e is HttpRequestException { StatusCode: not null }
+        ? "O site do jogo não achou esse item. O preço não está disponível."
+        : "Sem internet ou o site do jogo não respondeu. O preço não está disponível agora.";
+
+    /// <summary>The search window: the first 20 listings of an item, filtered by the affixes the person kept. spec = key, name, baseName, rarity, filters [{text, min, max}].</summary>
+    public async Task SearchAsync(JsonObject spec)
+    {
+        var answer = new JsonObject { ["type"] = "tradeResult", ["key"] = (string)spec["key"]! };
+        await turn.WaitAsync();
+        try { post(Merge(answer, await Find(spec))); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            answer["error"] = Failure(e);
+            post(answer);
+        }
+        finally { turn.Release(); }
+    }
+
+    async Task<JsonObject> Find(JsonObject spec)
+    {
+        var wait = blockedUntil - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero) return Error($"O site do jogo pediu para esperar. Tente de novo em {(int)wait.TotalSeconds + 1} segundos.");
+        if (await League() == null) return Error("Não consegui saber a liga atual do jogo.");
+        if (stats == null)
+        {
+            var body = await Send(HttpMethod.Get, Trade + "data/stats", null);
+            if (body == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
+            stats = ParseStats(body);
+        }
+        if (gearBases == null)
+        {
+            var body = await Send(HttpMethod.Get, Trade + "data/items", null);
+            if (body == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
+            gearBases = ParseGear(body);
+        }
+        var gear = gearBases.Contains((string)spec["baseName"]!);
+
+        var filters = new JsonArray();
+        var missing = new JsonArray();
+        foreach (var line in spec["filters"]!.AsArray())
+        {
+            var text = (string)line!["text"]!;
+            if (!StatId(text, gear, out var id)) { missing.Add(text); continue; }
+            var value = new JsonObject();
+            if (line["min"] is { } min) value["min"] = min.DeepClone();
+            if (line["max"] is { } max) value["max"] = max.DeepClone();
+            filters.Add(new JsonObject { ["id"] = id, ["value"] = value, ["disabled"] = false });
+        }
+        var query = new JsonObject { ["status"] = new JsonObject { ["option"] = "online" }, ["type"] = (string)spec["baseName"]! };
+        if ((string?)spec["rarity"] == "UNIQUE") query["name"] = (string)spec["name"]!;
+        if (filters.Count > 0) query["stats"] = new JsonArray(new JsonObject { ["type"] = "and", ["filters"] = filters });
+        var body2 = new JsonObject { ["query"] = query, ["sort"] = new JsonObject { ["price"] = "asc" } };
+
+        var search = await Send(HttpMethod.Post, Trade + "search/poe2/" + Uri.EscapeDataString(league!), body2.ToJsonString());
+        if (search == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
+        var found = JsonNode.Parse(search)!;
+        var ids = found["result"]!.AsArray().Take(Shown).Select(x => (string)x!).ToList();
+        var listings = new JsonArray();
+        for (var from = 0; from < ids.Count; from += FetchAtOnce)
+        {
+            var part = string.Join(',', ids.Skip(from).Take(FetchAtOnce));
+            var fetched = await Send(HttpMethod.Get, $"{Trade}fetch/{part}?query={(string)found["id"]!}&realm=poe2", null);
+            if (fetched == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
+            foreach (var entry in JsonNode.Parse(fetched)!["result"]!.AsArray())
+            {
+                var listing = entry?["listing"];
+                var price = listing?["price"];
+                if (price == null) continue;
+                listings.Add(new JsonObject
+                {
+                    ["amount"] = price["amount"]?.DeepClone(), ["currency"] = price["currency"]?.DeepClone(),
+                    ["account"] = listing!["account"]?["name"]?.DeepClone(), ["character"] = listing["account"]?["lastCharacterName"]?.DeepClone(),
+                    ["indexed"] = listing["indexed"]?.DeepClone(), ["ilvl"] = entry!["item"]?["ilvl"]?.DeepClone(),
+                });
+            }
+        }
+        return new JsonObject
+        {
+            ["total"] = (int?)found["total"] ?? 0, ["league"] = league, ["listings"] = listings, ["missing"] = missing,
+            ["link"] = $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(league!)}/{(string)found["id"]!}",
+        };
+    }
+
+    async Task<string?> League()
+    {
+        league ??= (string?)JsonNode.Parse(await Send(HttpMethod.Get, Trade + "data/leagues", null) ?? "{}")?["result"]?[0]?["id"];
+        return league;
+    }
+
+    // The trade site names an affix with "#" where the number goes ("+# to maximum Life"). The same is done to the item's line before looking it up.
+    static string Shape(string text)
+    {
+        text = Regex.Replace(text, @"\[(?:[^\]|]*\|)?([^\]]*)\]", "$1");
+        text = Regex.Replace(text, @"\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)", "");
+        return Regex.Replace(Regex.Replace(text, @"\d+(?:\.\d+)?", "#"), @"\s+", " ").Trim().ToLowerInvariant();
+    }
+
+    static readonly string[] Kinds = ["explicit", "implicit", "rune", "augment", "enchant", "skill", "desecrated", "fractured", "crafted"];
+
+    // Weapons and armour pieces carry their own armour, evasion, damage and speed: the trade site lists those as "(Local)" affixes, apart from the same words on a ring or belt.
+    static HashSet<string> ParseGear(string body)
+    {
+        var all = new HashSet<string>();
+        foreach (var group in JsonNode.Parse(body)!["result"]!.AsArray())
+            if ((string?)group!["id"] is "armour" or "weapon")
+                foreach (var entry in group["entries"]!.AsArray())
+                    if ((string?)entry!["type"] is { } type) all.Add(type);
+        return all;
+    }
+
+    static Dictionary<string, List<(string id, string type, bool local)>> ParseStats(string body)
+    {
+        var all = new Dictionary<string, List<(string id, string type, bool local)>>();
+        foreach (var group in JsonNode.Parse(body)!["result"]!.AsArray())
+            foreach (var entry in group!["entries"]!.AsArray())
+            {
+                if ((string?)entry!["text"] is not { } text || (string?)entry["id"] is not { } id) continue;
+                var local = text.EndsWith(" (Local)");
+                var key = Shape(local ? text[..^8] : text);
+                if (!all.TryGetValue(key, out var list)) all[key] = list = [];
+                list.Add((id, (string?)entry["type"] ?? "", local));
+            }
+        return all;
+    }
+
+    bool StatId(string text, bool gear, out string id)
+    {
+        id = "";
+        var key = Shape(text);
+        if (!stats!.TryGetValue(key, out var list) && !stats.TryGetValue(key.TrimStart('+'), out list)) return false;
+        id = list.OrderBy(x => x.local == gear ? 0 : 1).ThenBy(x => Array.IndexOf(Kinds, x.type) is var at && at < 0 ? Kinds.Length : at).First().id;
+        return true;
+    }
+
+    static JsonObject Merge(JsonObject into, JsonObject from)
+    {
+        foreach (var (name, value) in from) into[name] = value?.DeepClone();
+        return into;
+    }
+
+    async Task<JsonObject> Ask(string name, string type)
+    {
+        var wait = blockedUntil - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero) return Error($"O site do jogo pediu para esperar. Tente de novo em {(int)wait.TotalSeconds + 1} segundos.");
+
+        if (await League() == null) return Error("Não consegui saber a liga atual do jogo.");
+
+        var query = new JsonObject
+        {
+            ["query"] = new JsonObject { ["status"] = new JsonObject { ["option"] = "online" }, ["name"] = name, ["type"] = type },
+            ["sort"] = new JsonObject { ["price"] = "asc" },
+        };
+        var search = await Send(HttpMethod.Post, Trade + "search/poe2/" + Uri.EscapeDataString(league), query.ToJsonString());
+        if (search == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
+        var found = JsonNode.Parse(search)!;
+        var total = (int?)found["total"] ?? 0;
+        var ids = found["result"]!.AsArray().Take(Listings).Select(x => (string)x!).ToList();
+        if (ids.Count == 0) return new JsonObject { ["total"] = 0, ["league"] = league, ["divine"] = new JsonArray() };
+
+        var fetched = await Send(HttpMethod.Get, $"{Trade}fetch/{string.Join(',', ids)}?query={(string)found["id"]!}&realm=poe2", null);
+        if (fetched == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
+        var worth = await WorthInDivine();
+        var prices = new JsonArray();
+        foreach (var entry in JsonNode.Parse(fetched)!["result"]!.AsArray())
+        {
+            var price = entry?["listing"]?["price"];
+            var currency = (string?)price?["currency"];
+            if (price == null || currency == null || !worth.TryGetValue(currency, out var each)) continue;
+            prices.Add(Math.Round((double)price["amount"]! * each, 4));
+        }
+        var sorted = prices.Select(p => (double)p!).Order().Select(p => (JsonNode)p).ToArray();
+        return new JsonObject
+        {
+            ["total"] = total, ["league"] = league, ["divine"] = new JsonArray(sorted),
+            ["exaltedPerDivine"] = worth.TryGetValue("exalted", out var ex) && ex > 0 ? Math.Round(1 / ex, 1) : null,
+        };
+    }
+
+    static JsonObject Error(string text) => new() { ["error"] = text };
+
+    /// <summary>Value of one unit of each currency, in divine, from poe.ninja. Divine is worth 1.</summary>
+    async Task<Dictionary<string, double>> WorthInDivine()
+    {
+        var worth = new Dictionary<string, double> { ["divine"] = 1 };
+        var body = await http.GetStringAsync(Rates + Uri.EscapeDataString(league!));
+        foreach (var line in JsonNode.Parse(body)!["lines"]!.AsArray())
+            if ((string?)line?["id"] is { } id && (double?)line["primaryValue"] is { } value) worth[id] = value;
+        return worth;
+    }
+
+    /// <summary>One call to the trade site, spaced from the last one. Null when the site says to wait (the wait is kept).</summary>
+    async Task<string?> Send(HttpMethod method, string url, string? body)
+    {
+        var spare = Gap - (DateTime.UtcNow - lastCall);
+        if (spare > TimeSpan.Zero) await Task.Delay(spare);
+        using var request = new HttpRequestMessage(method, url);
+        if (body != null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await http.SendAsync(request);
+        lastCall = DateTime.UtcNow;
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var seconds = response.Headers.RetryAfter?.Delta?.TotalSeconds ?? 60;
+            blockedUntil = DateTime.UtcNow.AddSeconds(seconds);
+            return null;
+        }
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+}

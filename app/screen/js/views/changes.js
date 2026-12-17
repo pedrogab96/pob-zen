@@ -39,5 +39,5 @@ const Changes = (() => {
     })));
   }
 
-  return { renderChange, renderNumbers };
+  return { renderChange, renderNumbers, GROUPS, groupOf };
 })();

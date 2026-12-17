@@ -83,6 +83,13 @@ const pasted = await engine.request('item_paste', { text: ring, slot: 'Ring 2' }
 // The compare calculator leaves out a few numbers of the full pass (e.g. Spec:EnergyShieldInc); those only show after equipping.
 check('prévia: depois = item equipado', !same(preview.after, pasted.numbers).length && preview.after.length >= pasted.numbers.length - 2 && preview.damage.after.text === pasted.skill.text
   && pasted.items.find(i => i.slot === 'Ring 2').item.name === preview.item.name, `${preview.after.length} números, dano ${preview.damage.before.text} -> ${preview.damage.after.text} ${same(preview.after, pasted.numbers).join('; ')}`);
+// Rune sockets: one entry per socket (rune name or "None"), and the rune lines carry the "rune" mark.
+{
+  const withSockets = pasted.items.filter(i => i.item?.sockets), filled = withSockets.filter(i => i.item.sockets.some(s => s.name !== 'None'));
+  check('runas: itens com encaixes', withSockets.length > 0 && filled.length > 0, `${withSockets.length} itens com encaixes, ${filled.length} com runa`);
+  check('runas: linhas de runa marcadas', filled.every(i => i.item.lines.some(l => l.rune)) && withSockets.every(i => i.item.sockets.every(s => s.name === 'None' || s.unknown || s.lines.length > 0)),
+    filled.map(i => i.slot).join(', '));
+}
 // Keeping the runes and the anointment of the item in the slot (PoB's "Copy Current"): the same item without them gets them back.
 for (const slot of ['Gloves', 'Amulet']) {
   const now = pasted.items.find(i => i.slot === slot).item, texts = lines => lines.map(l => l.text).join(' | ');

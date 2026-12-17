@@ -2,7 +2,7 @@
 // Screen composition: connects the app to the engine, the build actions and the views, and handles the tabs and buttons.
 const App = (() => {
   const byId = Dom.byId;
-  const TABS = ['Items', 'Gems', 'Passives', 'Tree', 'Numbers', 'Warnings'];
+  const TABS = ['Items', 'Gems', 'Passives', 'Tree', 'Numbers', 'Compare', 'Warnings'];
 
   // Draws the whole current build (called after every engine reply).
   function render() {
@@ -12,6 +12,7 @@ const App = (() => {
     Summary.render();
     Changes.renderChange();
     Changes.renderNumbers();
+    Compare.render();
     Warnings.render();
     Items.render();
     Gems.render();
@@ -22,7 +23,7 @@ const App = (() => {
   // The tree comes from the engine only when its tab is open, and again when the build changes.
   const key = () => State.current.xml + '|' + TreeModel.state.mode;
   function loadTree() {
-    if (!State.current || byId('tree').hidden || State.treeXml === key()) return;
+    if (!State.current || (byId('tree').hidden && byId('compare').hidden) || State.treeXml === key()) return;
     const xml = State.current.xml, carried = State.current.tree;
     delete State.current.tree;
     State.treeXml = key();
@@ -42,12 +43,15 @@ const App = (() => {
       byId(name.toLowerCase()).hidden = name !== tab;
     }
     if (tab === 'Passives') { Build.searchPassives(); byId('search').focus(); }
-    if (tab === 'Tree') { Tree.appear(); loadTree(); }
+    Compare.showTree(tab === 'Compare');
+    if (tab === 'Tree' || tab === 'Compare') { Tree.appear(); loadTree(); }
   }
 
   function wireButtons() {
     byId('open').onclick = byId('open2').onclick = () => Build.openDialog();
-    byId('save').onclick = () => Build.save();
+    byId('compareOpen').onclick = () => Host.send('open', { compare: true });
+    byId('save').onclick = () => Build.save(false);
+    byId('saveAs').onclick = () => Build.save(true);
     byId('undo').onclick = () => Build.undo();
     byId('noticeClose').onclick = () => Dom.notice('');
     byId('search').oninput = () => Build.searchSoon();
@@ -61,8 +65,11 @@ const App = (() => {
   function start() {
     Build.init({ render, refresh: Shell.refresh });
     Engine.init({ onCrash: reason => Build.crashed(reason), onBusyChange: () => Shell.refresh() });
-    Host.on('file', m => Build.openFile(m));
+    Host.on('file', m => m.compare ? Compare.load(m) : Build.openFile(m));
     Host.on('saved', m => Build.savedOk(m));
+    Host.on('gameItem', m => Items.fromGame(m.text, m.store));
+    Host.on('price', m => Items.showPrice(m));
+    Host.on('tradeResult', m => Trade.arrived(m));
     Host.on('error', m => Dom.notice(m.text, true));
     wireButtons();
     ImportCode.init();

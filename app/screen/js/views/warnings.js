@@ -8,8 +8,8 @@ const Warnings = (() => {
     const e = State.current;
     const warnings = e.warnings.map(translateWarning);
     if (e.treeVersion !== e.latestTreeVersion) warnings.unshift(`Esta build usa a árvore de passivas ${formatNumber(e.treeVersion, 1)}. A mais nova do motor é a ${formatNumber(e.latestTreeVersion, 1)}: no jogo de hoje, algumas passivas podem ser diferentes.`);
-    if (State.lostPassives.length) warnings.unshift(`O motor deixou de fora ${State.lostPassives.length === 1 ? 'uma passiva que está' : State.lostPassives.length + ' passivas que estão'} no arquivo, por falta de ligação com o resto da árvore: ${State.lostPassives.join(', ')}. A cópia salva também fica sem isso.`);
-    if (State.lostGems.length) warnings.unshift(`Esta versão do motor não conhece ${State.lostGems.length === 1 ? 'uma gema que está' : State.lostGems.length + ' gemas que estão'} no arquivo, e ela${State.lostGems.length === 1 ? ' saiu' : 's saíram'} da build: ${State.lostGems.join(', ')}. A cópia salva também fica sem isso.`);
+    if (State.lostPassives.length) warnings.unshift(`O motor deixou de fora ${State.lostPassives.length === 1 ? 'uma passiva que está' : State.lostPassives.length + ' passivas que estão'} no arquivo, por falta de ligação com o resto da árvore: ${State.lostPassives.join(', ')}. O arquivo salvo também fica sem isso.`);
+    if (State.lostGems.length) warnings.unshift(`Esta versão do motor não conhece ${State.lostGems.length === 1 ? 'uma gema que está' : State.lostGems.length + ' gemas que estão'} no arquivo, e ela${State.lostGems.length === 1 ? ' saiu' : 's saíram'} da build: ${State.lostGems.join(', ')}. O arquivo salvo também fica sem isso.`);
     const origins = [...new Set(e.outside.map(f => f.origin))];
     byId('warningCount').textContent = warnings.length + e.outside.length || '';
     byId('warnings').replaceChildren(

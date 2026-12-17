@@ -42,6 +42,14 @@ footer { padding: 4px 16px; font-size: 11px; color: var(--weak); border-top: 1px
 .big strong { font-size: 28px; line-height: 1.25; font-weight: 600; }
 .big.damage strong { font-size: 38px; line-height: 1.2; color: var(--accent); }
 .big em { font-size: 16px; }
+.full-damage { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.full-damage h3 { font-size: 13px; font-weight: 600; color: var(--weak); }
+.full-damage .big strong { font-size: 26px; }
+.full-damage summary { margin-top: 6px; cursor: pointer; color: var(--weak); font-size: 12.5px; }
+.full-damage li { display: flex; align-items: center; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.full-damage li .skill-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.full-damage li small { display: block; color: var(--weak); font-size: 11.5px; }
+.full-damage li.hint { border-bottom: 0; }
 .reserves { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 9px 0; padding: 8px 0; border: solid var(--line); border-width: 1px 0; }
 .reserves > div { display: grid; }
 .reserves strong { font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -100,6 +108,13 @@ td, thead th:not(:first-child) { text-align: right; }
 .lines li { font-size: 13px; padding: 1px 0; }
 .not-counted { color: var(--weak); }
 .not-counted small { color: var(--worse); }
+.rune-sockets { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 16px 0; padding: 0; list-style: none; }
+.rune-sockets li { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border: 1px solid var(--accent); border-radius: 22px; font-size: 0.9em; text-align: left; }
+.rune-sockets li > span:last-child { display: flex; flex-direction: column; }
+.rune-sockets small { color: var(--weak); }
+.rune-sockets .rune-socket { width: 34px; height: 34px; }
+.rune-sockets li.is-empty { border-style: dashed; border-color: var(--weak); color: var(--weak); }
+.rune-tag { color: var(--accent); }
 .modes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .modes [aria-expanded=true] { border-color: var(--accent); }
 .action { flex: 1 0 auto; display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
@@ -124,13 +139,15 @@ textarea { flex: 1 0 190px; resize: vertical; font: 12px/1.5 Consolas, monospace
 #list strong { font-size: 15px; }
 #list button { white-space: nowrap; }
 
-#numbers { padding: 14px 16px; }
-#numbers > div { columns: 2 380px; column-gap: 28px; }
-#numbers table { margin-bottom: 18px; break-inside: avoid; }
-#numbers thead th { color: var(--weak); font-size: 12.5px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
-#numbers thead th:first-child { color: var(--text); font-size: 15px; font-weight: 600; }
-#numbers tbody th, #numbers td { padding: 2px 8px; }
+#numbers, #compare { padding: 14px 16px; }
+#numbers > div, #compare > div:last-child { columns: 2 380px; column-gap: 28px; }
+#numbers table, #compare table { margin-bottom: 18px; break-inside: avoid; }
+#numbers thead th, #compare thead th { color: var(--weak); font-size: 12.5px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+#numbers thead th:first-child, #compare thead th:first-child { color: var(--text); font-size: 15px; font-weight: 600; }
+#numbers tbody th, #numbers td, #compare tbody th, #compare td { padding: 2px 8px; }
 #numbers td { white-space: nowrap; }
+#compare .compare-top { margin-bottom: 14px; }
+#compare .compare-top p { margin-bottom: 4px; }
 tr.changed { background: var(--raised); }
 #warnings { padding: 16px; }
 #warnings h3 { font-size: 16px; margin-bottom: 6px; }
@@ -173,9 +190,9 @@ tr.changed { background: var(--raised); }
 #treeDetail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0; }
 #treeDetail dt { color: var(--weak); }
 #treeDetail dd { margin: 0; }
-#codeImport, #poeImport, #engineUpdate { width: min(640px, calc(100vw - 32px)); padding: 18px 20px; color: var(--text); border: 3px double #655338; background: linear-gradient(120deg, #2a2922, #141715 75%); box-shadow: 0 20px 60px #000b; }
-#codeImport::backdrop, #poeImport::backdrop, #engineUpdate::backdrop { background: #04050acc; }
-#codeImport h2, #poeImport h2, #engineUpdate h2 { font: 20px/1.3 Georgia, serif; color: #e2cca3; margin: 0 0 6px; }
+#codeImport, #poeImport, #engineUpdate, #tradeSearch { width: min(640px, calc(100vw - 32px)); padding: 18px 20px; color: var(--text); border: 3px double #655338; background: linear-gradient(120deg, #2a2922, #141715 75%); box-shadow: 0 20px 60px #000b; }
+#codeImport::backdrop, #poeImport::backdrop, #engineUpdate::backdrop, #tradeSearch::backdrop { background: #04050acc; }
+#codeImport h2, #poeImport h2, #engineUpdate h2, #tradeSearch h2 { font: 20px/1.3 Georgia, serif; color: #e2cca3; margin: 0 0 6px; }
 #codeImport textarea, #poeImport select { width: 100%; margin-top: 10px; font: 12px/1.4 Consolas, monospace; resize: vertical; }
 #poeImport select { font: 14px/1.5 sans-serif; resize: none; }
 .poe-account { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #0003; }

@@ -30,7 +30,7 @@ const Dom = (() => {
   const mark = d => d ? h('em', { class: d.className }, d.text) : '';
 
   // One line of an item or passive effect. A line the engine does not calculate is shown faded.
-  const statLine = line => h('li', { class: line.outside ? 'not-counted' : null }, line.text, line.outside && h('small', {}, ' (o motor não calcula)'));
+  const statLine = line => h('li', { class: line.outside ? 'not-counted' : null }, line.rune && h('small', { class: 'rune-tag' }, 'Runa '), line.text, line.outside && h('small', {}, ' (o motor não calcula)'));
 
   // Notice bar at the top. Empty text hides the bar.
   function notice(text, isError = false, action) {

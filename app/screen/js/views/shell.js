@@ -20,8 +20,9 @@ const Shell = (() => {
     byId('importPoe').textContent = State.current && State.current.importHash ? 'Trocar personagem' : 'Importar do PoE';
     byId('updatePoe').hidden = !(State.current && State.current.importHash);
     byId('updatePoe').disabled = calculating;
+    byId('compareOpen').disabled = calculating || !State.current;
     byId('undo').disabled = calculating || !State.history.length;
-    byId('save').disabled = calculating || !State.current;
+    byId('save').disabled = byId('saveAs').disabled = calculating || !State.current;
   }
 
   return { renderHeader, refresh };

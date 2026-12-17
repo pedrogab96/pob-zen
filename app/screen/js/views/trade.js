@@ -1,0 +1,116 @@
+'use strict';
+// Price window: the affixes of an item to pick, the minimum and maximum asked for each one, and the first 20 listings of the game's trade site
+// (price, item level, seller and when it was posted). The prices are the sellers' own: nothing here is guessed.
+// It is drawn in two places: the app's own dialog (button "Preço no trade") and the window over the game (Ctrl+D, page trade-overlay.html).
+const Trade = (() => {
+  const { h, byId } = Dom;
+  const BROAD = 0.9; // "Amplo (-10%)": the minimum asked is 90% of the item's value
+  const instances = [];
+
+  // The first number of a line is the one the trade site filters on ("Adds 5 to 9 Damage" counts the 5).
+  const valueOf = text => { const m = /-?\d+(?:\.\d+)?/.exec(text.replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, '')); return m ? Number(m[0]) : null; };
+  const lowered = value => value > 0 ? Math.floor(value * BROAD) : value;
+  const ago = iso => {
+    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (Number.isNaN(minutes)) return '';
+    if (minutes < 1) return 'agora';
+    if (minutes < 60) return `há ${minutes} min`;
+    if (minutes < 60 * 48) return `há ${Math.round(minutes / 60)} h`;
+    return `há ${Math.round(minutes / 1440)} dias`;
+  };
+  const amount = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const number = value => value == null || Number.isNaN(value) ? undefined : value;
+
+  // root: where it is drawn. onClose: what the close button does. drag: the title bar moves the window (over the game).
+  function create(root, { onClose, drag = false }) {
+    let session = null;
+
+    function open(item, effect = []) {
+      if (!item) return;
+      const rows = item.lines.filter(l => !l.rune).map(l => { const value = valueOf(l.text); return { text: l.text, value, min: value, max: null, on: true }; });
+      session = { item, effect, rows, broad: false, serial: 0, state: 'form', answer: null, name: item.name.replace(', ' + item.baseName, '') };
+      draw();
+    }
+
+    function setBroad(on) {
+      session.broad = on;
+      for (const row of session.rows) row.min = on ? lowered(row.value) : row.value;
+      draw();
+    }
+
+    function search() {
+      const key = `${session.name}|${++session.serial}`;
+      Object.assign(session, { key, state: 'wait', answer: null });
+      const filters = session.rows.filter(r => r.on).map(r => ({ text: r.text, min: number(r.min), max: number(r.max) }));
+      Host.send('tradeSearch', { key, name: session.name, baseName: session.item.baseName, rarity: session.item.rarity, filters });
+      draw();
+    }
+
+    function arrived(answer) {
+      if (!session || answer.key !== session.key) return;
+      Object.assign(session, { state: 'done', answer });
+      draw();
+    }
+
+    function listings() {
+      const { state, answer } = session;
+      if (state === 'wait') return h('p', { class: 'hint', role: 'status' }, 'Buscando no site de troca do jogo… leva alguns segundos.');
+      if (state !== 'done') return '';
+      if (answer.error) return h('p', { class: 'worse', role: 'alert' }, answer.error);
+      return h('div', {},
+        answer.missing.length > 0 && h('div', { class: 'paste-error', role: 'alert' },
+          h('p', {}, 'O site de troca não tem estas linhas, e elas ficaram fora da busca:'),
+          h('ul', {}, answer.missing.map(t => h('li', {}, t)))),
+        answer.listings.length === 0 ? h('p', {}, 'Nenhum anúncio online com esses valores.')
+          : h('table', { class: 'trade-list' },
+            h('thead', {}, h('tr', {}, h('th', {}, 'Preço'), h('th', {}, 'iLvl'), h('th', {}, 'Conta'), h('th', {}, 'Listado'))),
+            h('tbody', {}, answer.listings.map(l => h('tr', {},
+              h('td', {}, h('strong', {}, amount(l.amount)), ' ' + l.currency),
+              h('td', {}, l.ilvl ?? ''),
+              h('td', { title: l.character ? `Personagem: ${l.character}` : null }, l.account ?? ''),
+              h('td', {}, ago(l.indexed)))))),
+        h('p', { class: 'hint' }, `${answer.total.toLocaleString('pt-BR')} anúncios na liga ${answer.league}; aqui os ${answer.listings.length} mais baratos.`));
+    }
+
+    function draw() {
+      if (!session) return;
+      const { item, rows } = session;
+      root.replaceChildren(
+        h('div', { class: 'trade-title', onmousedown: drag ? e => { if (e.target.tagName !== 'BUTTON') Host.send('overlayDrag'); } : null },
+          h('span', {}, 'Oficina de Builds · Preço no trade'),
+          h('button', { class: 'gp-close', 'aria-label': 'Fechar', title: 'Fechar', onclick: onClose }, '×')),
+        h('div', { class: 'trade-body' },
+          h('div', { class: 'trade-item' }, h('h2', { id: 'tradeTitle', class: 'r-' + item.rarity }, session.name), h('p', {}, item.baseName)),
+          session.effect.length > 0 && h('ul', { class: 'trade-effect' }, session.effect.map(t => h('li', {}, t))),
+          h('section', { 'aria-label': 'Afixos' },
+            h('div', { class: 'trade-mods-head' }, h('span', {}, 'Afixos'), h('span', {}, 'mín'), h('span', {}, 'máx')),
+            rows.length === 0 ? h('p', { class: 'hint' }, 'Este item não tem afixos. A busca será só pelo nome ou tipo.')
+              : h('ul', { class: 'trade-mods' }, rows.map(row => h('li', {},
+                h('label', {}, h('input', { type: 'checkbox', checked: row.on, onchange: e => { row.on = e.target.checked; } }), h('span', {}, row.text)),
+                row.value == null ? h('span', { class: 'trade-nofield' }) : h('input', { type: 'number', step: 'any', class: 'trade-min', 'aria-label': 'Mínimo de ' + row.text, value: row.min ?? '',
+                  onchange: e => { row.min = e.target.value === '' ? null : Number(e.target.value); } }),
+                row.value == null ? h('span', { class: 'trade-nofield' }) : h('input', { type: 'number', step: 'any', class: 'trade-max', 'aria-label': 'Máximo de ' + row.text, placeholder: 'máx', value: row.max ?? '',
+                  onchange: e => { row.max = e.target.value === '' ? null : Number(e.target.value); } })))),
+            h('div', { class: 'trade-modes' },
+              h('label', {}, h('input', { type: 'radio', name: 'trade-mode', checked: !session.broad, onchange: () => setBroad(false) }), ' Preço rápido'),
+              h('label', {}, h('input', { type: 'radio', name: 'trade-mode', checked: session.broad, onchange: () => setBroad(true) }), ' Amplo (-10%)')),
+            h('button', { class: 'strong trade-go', disabled: session.state === 'wait', onclick: search }, 'Pesquisar')),
+          h('section', { 'aria-label': 'Anúncios', class: 'trade-results' }, listings())));
+    }
+
+    const instance = { open, arrived };
+    instances.push(instance);
+    return instance;
+  }
+
+  // The dialog inside the app, if this page has one
+  const dialog = byId('tradeSearch');
+  const inApp = dialog && create(dialog, { onClose: () => dialog.close() });
+  dialog?.addEventListener('close', () => dialog.replaceChildren());
+
+  return {
+    create,
+    open(item) { inApp.open(item); if (!dialog.open) dialog.showModal(); },
+    arrived(answer) { for (const instance of instances) instance.arrived(answer); },
+  };
+})();

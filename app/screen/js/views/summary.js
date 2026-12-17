@@ -20,7 +20,50 @@ const Summary = (() => {
       h('h2', {}, k.average ? 'Dano médio' : 'Dano por segundo'),
       h('p', { class: 'big damage' }, h('strong', { id: 'damage' }, k.text), mark(State.previous && Dom.difference(State.damageOf(e), State.damageOf(State.previous)))),
       h('p', { class: 'hint' }, `${k.minion ?? k.name} contra ${enemyName()}, nível ${e.enemy.level}`),
-      k.disabled !== undefined ? h('p', { class: 'worse' }, 'O motor não calcula esta skill assim: ' + (k.disabled || 'skill desligada')) : '');
+      k.disabled !== undefined ? h('p', { class: 'worse' }, 'O motor não calcula esta skill assim: ' + (k.disabled || 'skill desligada')) : '',
+      fullDamage(e),
+      skillDamage(e));
+  }
+
+  // Damage of each skill that hits, from the engine's Full DPS pass with every skill counted. The engine is asked only while the list is open.
+  function skillDamage(e) {
+    const list = h('ul', {});
+    const text = line => list.replaceChildren(h('li', { class: 'hint' }, line));
+    let asked = State.skillDamageOpen;
+    const fill = async () => {
+      text('Calculando...');
+      try {
+        const { skills } = await Engine.request('skill_damage', {}, { quiet: true });
+        if (State.current !== e) return; // the build changed meanwhile: the list for the new one is on its way
+        if (!skills.length) return text('Nenhuma skill desta build causa dano.');
+        list.replaceChildren(...skills.map(s => h('li', {},
+          GemIcon({ name: s.name }),
+          h('span', { class: 'skill-name' }, s.count > 1 && `${s.count}x `, s.name, s.skillPart && ` (${s.skillPart})`, s.source && h('small', {}, `via ${s.source}`)),
+          h('strong', {}, s.text))));
+      } catch {
+        if (State.current === e) text('Não consegui calcular agora.');
+      }
+    };
+    const box = h('details', { class: 'full-damage', open: State.skillDamageOpen, ontoggle: () => {
+      State.skillDamageOpen = box.open;
+      if (box.open && !asked) { asked = true; fill(); }
+    } }, h('summary', {}, 'Dano de cada skill'), list);
+    if (asked) fill();
+    return box;
+  }
+
+  // The engine's Full DPS: every skill marked "include in Full DPS" in the build, each one counted with the gear of its own weapon set.
+  function fullDamage(e) {
+    const total = State.numberOf(e, 'FullDPS');
+    if (!total) return '';
+    const parts = e.numbers.filter(n => n.id.startsWith('SkillDPS:'));
+    return h('div', { class: 'full-damage' },
+      h('h3', {}, 'Dano total (Full DPS)'),
+      h('p', { class: 'big' }, h('strong', { id: 'fullDamage' }, total.text), mark(State.changed('FullDPS'))),
+      h('p', { class: 'hint' }, 'Soma das skills marcadas para o dano total na build. Cada uma é calculada com o equipamento do conjunto de armas dela.'),
+      parts.length > 0 && h('details', {},
+        h('summary', {}, `O que entra na soma (${parts.length})`),
+        h('ul', {}, parts.map(p => h('li', {}, GemIcon({ name: p.skill }), h('span', { class: 'skill-name' }, p.skill), h('strong', {}, p.text), mark(State.changed(p.id)))))));
   }
 
   // Character totals come from the engine, and stay visible in every editor tab.

@@ -70,5 +70,7 @@ const Catalog = (() => {
     manifest: () => read('manifest'), search,
     item: async name => { const items = await read('items'); return Object.hasOwn(items, name) ? items[name] : null; },
     gem, icon, equipmentImage, buildGem,
+    // Artwork of a rune (or soul core) by its name, null when the catalogue does not have it
+    runeImage: async name => { const items = await read('items'); return Object.hasOwn(items, name) ? icon(items[name].icon) : null; },
   };
 })();

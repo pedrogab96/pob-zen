@@ -54,6 +54,12 @@ button.strong:hover:not(:disabled) { background: #d9bc85; }
 #slots .body [data-slot^="Ring "], #slots .body [data-slot="Amulet"] { aspect-ratio: auto; width: 100%; height: 100%; min-width: 0; min-height: 0; align-self: stretch; padding: 2px; }
 #slots .body [data-slot^="Ring "] .slot-label, #slots .body [data-slot="Amulet"] .slot-label { display: none; }
 #slots .body [data-slot^="Ring "] .item-art img, #slots .body [data-slot="Amulet"] .item-art img { width: 85%; height: 85%; max-width: 56px; max-height: 56px; }
+.item-art { position: relative; }
+.rune-dots { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); display: flex; gap: 2px; z-index: 1; }
+.rune-socket { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #8d7a52; background: radial-gradient(circle, #1c2a2e, #05080a 75%); box-shadow: inset 0 0 5px #000, 0 1px 4px #000c; overflow: hidden; }
+.rune-socket img { width: 118%; height: 118%; max-height: none; object-fit: contain; filter: none; }
+.rune-socket.is-empty { background: radial-gradient(circle, #050708, #14181a 80%); border-color: #4c4231; }
+.item-art-large .rune-socket { width: 30px; height: 30px; }
 .art-missing { font-size: 9px; color: #b0a187; font-weight: 400; line-height: 1.3; }
 .slot-empty { font: 32px Georgia, serif; color: #66583d; opacity: .65; }
 #slots h3 { margin-top: 22px; padding-bottom: 7px; border-bottom: 1px solid #423927; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #c6b28a; }
@@ -93,6 +99,9 @@ button.strong:hover:not(:disabled) { background: #d9bc85; }
 .paste-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .paste-slots button[aria-pressed=true] { border-color: #e4c991; background: #3a3020; }
 .paste-slots small { color: var(--weak); }
+.price-box { margin: 8px 0; padding: 8px 10px; border: 1px solid rgba(201, 162, 90, .35); border-radius: 6px; font-size: 13px; }
+.price-box p { margin: 4px 0; }
+.price-box small { opacity: .7; }
 .paste-keep { font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
 .paste-compare { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .paste-compare th, .paste-compare td { padding: 4px 6px; border-bottom: 1px solid #2c2820; text-align: right; }

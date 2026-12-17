@@ -104,6 +104,12 @@ const TreeCanvas = (() => {
     ].filter(Boolean);
   }
 
+  // Comparing: the other build's passives. Its ascendancy is shown like the build's own, and its nodes count as taken.
+  const cmp = n => state.compare && (state.compare.mine.has(n.id) ? 'mine' : state.compare.other.has(n.id) ? 'other' : null);
+  const cmpColor = kind => STYLE.color[kind === 'mine' ? 'compareMine' : 'compareOther'];
+  const shown = a => a === state.currentAscend || (!!state.compare && a === state.compare.otherAscend);
+  const isOn = n => n.allocated || !!state.compare?.otherAll.has(n.id);
+
   // Ascendancy art, as PoB draws it: the build's one in full colour, the others at half brightness. Some are hidden by PoB's replace rules.
   function ascendancyLayers() {
     const cur = state.currentAscend, layers = [];
@@ -112,7 +118,7 @@ const TreeCanvas = (() => {
       if (bg.replaceBy && bg.replaceBy === cur) continue;
       if (bg.replace && bg.class !== cur) continue;
       const image = TreeArt.art('ascendancy', bg.class);
-      if (image) layers.push(artLayer(image, bg, bg.width, bg.height, { tint: bg.class === cur ? PLAIN : DIMMED }));
+      if (image) layers.push(artLayer(image, bg, bg.width, bg.height, { tint: shown(bg.class) ? PLAIN : DIMMED }));
     }
     return layers;
   }
@@ -157,7 +163,7 @@ const TreeCanvas = (() => {
     const order = [[], [], [], []];
     for (const [a, b, arc] of state.links) {
       if (!a.ascendancy) continue;
-      const mine = a.ascendancy === state.currentAscend, active = !!(a.allocated && b.allocated);
+      const mine = shown(a.ascendancy), active = isOn(a) && isOn(b);
       const color = rgba(mine ? (active ? ascendArc : ascendLine) : (active ? ascendArcFaded : ascendLineFaded));
       const list = order[(mine ? 2 : 0) + (active ? 1 : 0)], round = arc || orbitArc(a, b);
       if (round) addArc(list, round, color, 6, 1.2);
@@ -195,7 +201,7 @@ const TreeCanvas = (() => {
   function dots() {
     const free = [], taken = [];
     for (const n of state.nodes) {
-      if (!isStart(n)) addShape(n.allocated ? taken : free, SHAPE.disc, n, 0, rgba(n.allocated ? STYLE.color.allocated : STYLE.color.free), { minPx: dotPx(n) });
+      if (!isStart(n)) addShape(n.allocated || cmp(n) === 'other' ? taken : free, SHAPE.disc, n, 0, rgba(cmp(n) ? cmpColor(cmp(n)) : n.allocated ? STYLE.color.allocated : STYLE.color.free), { minPx: dotPx(n) });
     }
     return free.concat(taken);
   }
@@ -216,7 +222,7 @@ const TreeCanvas = (() => {
       // PoB draws no icon on the start nodes; the generic damage icon the engine gives them is the red flame.
       const rect = !isStart(n) && TreeArt.icon(n);
       if (!rect) continue;
-      const lit = n.allocated && (!n.ascendancy || n.ascendancy === state.currentAscend);
+      const lit = (n.allocated || cmp(n) === 'other') && (!n.ascendancy || shown(n.ascendancy));
       const share = n.ascendancy ? 1 : ICON_IN_RING, half = artSize(n) * share / 2;
       addSprite(list, n.x, n.y, half, half, { source: corners(rect, sheet), tint: lit ? PLAIN : GRAY, cut: n.ascendancy ? 0.9 : 0.98, hidePx: ART_PX * share });
     }
@@ -227,12 +233,12 @@ const TreeCanvas = (() => {
   function frameNameOf(n) {
     const f = n.frame;
     if (!f) return null;
-    const name = n.allocated ? f.allocated : n.cost !== undefined ? f.canAllocate : f.free;
+    const name = n.allocated || cmp(n) === 'other' ? f.allocated : n.cost !== undefined ? f.canAllocate : f.free;
     return TreeArt.frame(name) ? name : plainFrame(n);
   }
   // Some nodes use a frame the toolkit does not have (Oracle's, anointed, Voices): they get the plain frame of the same type and state.
   function plainFrame(n) {
-    const state = n.allocated ? 0 : n.cost !== undefined ? 1 : 2;
+    const state = n.allocated || cmp(n) === 'other' ? 0 : n.cost !== undefined ? 1 : 2;
     const names = {
       Normal: ['PSSkillFrameActive', 'PSSkillFrameHighlighted', 'PSSkillFrame'],
       Notable: ['NotableFrameAllocated', 'NotableFrameCanAllocate', 'NotableFrameUnallocated'],
@@ -248,7 +254,7 @@ const TreeCanvas = (() => {
     for (const n of state.nodes) {
       const rect = !n.ascendancy && TreeArt.frame(frameNameOf(n));
       if (!rect) continue;
-      const half = artSize(n) / 2, tint = n.weaponSet ? withLast(STYLE.color.weaponSet[n.weaponSet], 0) : PLAIN;
+      const half = artSize(n) / 2, tint = cmp(n) && !n.ascendancy ? withLast(cmpColor(cmp(n)), 0) : n.weaponSet ? withLast(STYLE.color.weaponSet[n.weaponSet], 0) : PLAIN;
       addSprite(list, n.x, n.y, half, half * rect.h / rect.w, { source: corners(rect, sheet), tint, hidePx: ART_PX });
     }
     return list;
@@ -260,23 +266,39 @@ const TreeCanvas = (() => {
     const list = [], { rim, rimFaded, rimDark, startFill, startFillFaded } = STYLE.color;
     for (const n of state.nodes) {
       if (!n.ascendancy) continue;
-      const s = artSize(n), cur = n.ascendancy === state.currentAscend;
+      const s = artSize(n), cur = shown(n.ascendancy);
       if (n.type === 'AscendClassStart') {
         addShape(list, SHAPE.diamond, n, s / 4, rgba(cur ? startFill : startFillFaded), { hidePx: ART_PX / 4 });
         addShape(list, SHAPE.diamondEdge, n, s / 4, rgba(cur ? rim : rimFaded), { stroke: s * 0.045, strokePx: 1.2, hidePx: ART_PX / 4 });
         continue;
       }
       addShape(list, SHAPE.ring, n, s * 0.48, rgba(rimDark), { stroke: s * 0.1, strokePx: 1.5, hidePx: ART_PX * 0.48 });
-      addShape(list, SHAPE.ring, n, s * 0.44, rgba(cur && n.allocated ? rim : rimFaded), { stroke: s * 0.08, strokePx: 1, hidePx: ART_PX * 0.44 });
+      addShape(list, SHAPE.ring, n, s * 0.44, rgba(cur && isOn(n) ? rim : rimFaded), { stroke: s * 0.08, strokePx: 1, hidePx: ART_PX * 0.44 });
+    }
+    return list;
+  }
+
+  // The path of each build that the other does not have, in its colour: a link is coloured when both ends are in the build and one end is only there.
+  function compareLinks() {
+    const list = [], c = state.compare;
+    if (!c) return list;
+    for (const [a, b, arc] of state.links) {
+      const kind = c.mine.has(a.id) || c.mine.has(b.id) ? (a.allocated && b.allocated ? 'mine' : null) : c.other.has(a.id) || c.other.has(b.id) ? (c.otherAll.has(a.id) && c.otherAll.has(b.id) ? 'other' : null) : null;
+      if (!kind) continue;
+      const round = arc || orbitArc(a, b), color = rgba(cmpColor(kind));
+      if (round) addArc(list, round, color, 4, 2.5);
+      else addLine(list, a.x, a.y, b.x, b.y, color, 4, 2.5);
     }
     return list;
   }
 
   // All the layers, bottom up. The colours of the hovered path go between the links and the nodes.
   function buildScene() {
+    // The other build's ascendancy: the one its ascendancy nodes belong to.
+    if (state.compare && state.compare.otherAscend === undefined) state.compare.otherAscend = state.nodes.find(n => n.ascendancy && state.compare.otherAll.has(n.id))?.ascendancy ?? null;
     const { skills, frame: frameSheet } = TreeArt.sheets();
     scene = {
-      below: [...centreLayers(), ...ascendancyLayers(), layer('shape', jewelRings()), layer('line', links()), layer('line', ascendancyLinks())],
+      below: [...centreLayers(), ...ascendancyLayers(), layer('shape', jewelRings()), layer('line', links()), layer('line', ascendancyLinks()), layer('line', compareLinks())],
       above: [
         layer('shape', glow()), layer('shape', dots()),
         skills && layer('sprite', icons(skills), skills),

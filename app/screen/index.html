@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="equipment.css">
 <link rel="stylesheet" href="gems.css">
+<link rel="stylesheet" href="trade.css">
 </head>
 <body>
 <header>
@@ -14,11 +15,13 @@
   <span id="status" role="status"></span>
   <button id="undo" disabled title="Volta à build de antes da última mudança">Desfazer</button>
   <button id="open">Abrir build</button>
+  <button id="compareOpen" disabled title="Abre outra build só para comparar com esta. Ela não muda nem é salva.">Comparar</button>
   <button id="importCode" title="Cole o código que o Path of Building gera em Export">Importar código</button>
   <button id="importPoe" title="Traz um personagem da sua conta do jogo">Importar do PoE</button>
   <button id="updatePoe" hidden title="Busca de novo este personagem no jogo e troca itens, gemas e passivas. Dá para desfazer.">Atualizar do jogo</button>
   <button id="engineOpen" title="Mostra a versão do motor e testa uma versão nova">Motor</button>
-  <button id="save" class="strong" disabled>Salvar cópia</button>
+  <button id="saveAs" disabled title="Grava a build num arquivo novo">Salvar como</button>
+  <button id="save" class="strong" disabled title="Grava no arquivo da build. A versão anterior fica ao lado, como .bak">Salvar</button>
 </header>
 <div id="notice" role="alert" hidden><span></span><button id="noticeAction" hidden></button><button id="noticeClose">Fechar</button></div>
 
@@ -27,7 +30,7 @@
   <ol>
     <li><strong>Abra</strong> o arquivo .xml que o Path of Building salva.</li>
     <li><strong>Mude</strong> um item ou uma passiva e veja na hora se ficou melhor ou pior.</li>
-    <li><strong>Salve</strong> uma cópia. O arquivo que você abriu nunca é alterado.</li>
+    <li><strong>Salve</strong> a build.</li>
   </ol>
   <button id="open2" class="strong">Escolher arquivo</button>
   <button id="importCode2">Importar código</button>
@@ -49,6 +52,7 @@
       <button role="tab" id="tabPassives" aria-controls="passives" aria-selected="false">Passivas</button>
       <button role="tab" id="tabTree" aria-controls="tree" aria-selected="false">Árvore</button>
       <button role="tab" id="tabNumbers" aria-controls="numbers" aria-selected="false">Todos os números</button>
+      <button role="tab" id="tabCompare" aria-controls="compare" aria-selected="false" hidden>Comparar</button>
       <button role="tab" id="tabWarnings" aria-controls="warnings" aria-selected="false">Avisos <b id="warningCount"></b></button>
     </div>
     <div id="items" role="tabpanel" aria-labelledby="tabItems">
@@ -88,6 +92,7 @@
       <div id="treeDetail" class="detail" aria-live="polite"></div>
     </div>
     <div id="numbers" role="tabpanel" aria-labelledby="tabNumbers" hidden></div>
+    <div id="compare" role="tabpanel" aria-labelledby="tabCompare" hidden></div>
     <div id="warnings" role="tabpanel" aria-labelledby="tabWarnings" hidden></div>
   </section>
 </main>
@@ -120,10 +125,12 @@
   <div id="engineResult"></div>
   <div class="code-actions"><button id="engineClose">Fechar</button><button id="engineUse" class="strong" hidden>Trocar</button></div>
 </dialog>
+<dialog id="tradeSearch" aria-labelledby="tradeTitle"></dialog>
 <footer>Contas feitas pelo motor do Path of Building Community <span id="engineVersion">v0.25.0</span> (licença MIT, em LICENCA-DO-MOTOR.md). Aplicativo independente, sem ligação com a Grinding Gear Games nem com a equipe do Path of Building.</footer>
 <script src="js/texts.js"></script>
 <script src="js/dom.js"></script>
 <script src="js/catalog.js"></script>
+<script src="js/item-pt.js"></script>
 <script src="js/host.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/state.js"></script>
@@ -131,6 +138,8 @@
 <script src="js/views/shell.js"></script>
 <script src="js/views/summary.js"></script>
 <script src="js/views/changes.js"></script>
+<script src="js/views/compare.js"></script>
+<script src="js/views/trade.js"></script>
 <script src="js/views/items.js"></script>
 <script src="js/views/gem-icon.js"></script>
 <script src="js/views/gem-picker.js"></script>

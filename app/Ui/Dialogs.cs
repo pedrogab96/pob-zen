@@ -29,7 +29,7 @@ sealed class Dialogs
     {
         using var dialog = new SaveFileDialog
         {
-            Title = "Salvar cópia da build", Filter = BuildFilter, InitialDirectory = folder, FileName = suggestedName,
+            Title = "Salvar build como", Filter = BuildFilter, InitialDirectory = folder, FileName = suggestedName,
         };
         return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileName : null;
     }

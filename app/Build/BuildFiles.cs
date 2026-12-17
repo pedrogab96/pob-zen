@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Oficina.Build;
 
-/// <summary>Reads and writes build files. It does not decide what may be overwritten: see <see cref="BuildSession"/>.</summary>
+/// <summary>Reads and writes build files.</summary>
 sealed class BuildFiles
 {
     /// <summary>Folder with the builds next to the program, or empty when it does not exist.</summary>
@@ -18,7 +18,12 @@ sealed class BuildFiles
     /// <summary>PoB reads build files in text mode, so line endings become "\n".</summary>
     public static string ReadText(string path) => File.ReadAllText(path).Replace("\r\n", "\n");
 
-    public static void WriteText(string path, string xml) => File.WriteAllText(path, xml);
+    /// <summary>Writes the build. A file that is already there is first kept next to it as "Name.xml.bak".</summary>
+    public static void WriteText(string path, string xml)
+    {
+        if (File.Exists(path)) File.Copy(path, path + ".bak", true);
+        File.WriteAllText(path, xml);
+    }
 
     /// <summary>"Name - editada.xml", then "Name - editada 2.xml", and so on, until a free name is found.</summary>
     public string SuggestCopyName(string buildName)
