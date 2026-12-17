@@ -110,6 +110,9 @@ sealed class TradePrice(Action<JsonObject> post)
         var found = JsonNode.Parse(search)!;
         var ids = found["result"]!.AsArray().Take(Shown).Select(x => (string)x!).ToList();
         var listings = new JsonArray();
+        var divine = new JsonArray();
+        Dictionary<string, double>? worth = null;
+        try { worth = await WorthInDivine(); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
         for (var from = 0; from < ids.Count; from += FetchAtOnce)
         {
             var part = string.Join(',', ids.Skip(from).Take(FetchAtOnce));
@@ -120,6 +123,7 @@ sealed class TradePrice(Action<JsonObject> post)
                 var listing = entry?["listing"];
                 var price = listing?["price"];
                 if (price == null) continue;
+                if ((string?)price["currency"] is { } coin && worth != null && worth.TryGetValue(coin, out var each)) divine.Add(Math.Round((double)price["amount"]! * each, 4));
                 listings.Add(new JsonObject
                 {
                     ["amount"] = price["amount"]?.DeepClone(), ["currency"] = price["currency"]?.DeepClone(),
@@ -130,7 +134,8 @@ sealed class TradePrice(Action<JsonObject> post)
         }
         return new JsonObject
         {
-            ["total"] = (int?)found["total"] ?? 0, ["league"] = league, ["listings"] = listings, ["missing"] = missing,
+            ["total"] = (int?)found["total"] ?? 0, ["league"] = league, ["listings"] = listings, ["missing"] = missing, ["divine"] = divine,
+            ["exaltedPerDivine"] = worth != null && worth.TryGetValue("exalted", out var ex) && ex > 0 ? Math.Round(1 / ex, 1) : null,
             ["link"] = $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(league!)}/{(string)found["id"]!}",
         };
     }

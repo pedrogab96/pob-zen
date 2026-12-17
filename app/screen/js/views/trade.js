@@ -52,6 +52,19 @@ const Trade = (() => {
       draw();
     }
 
+    // The range comes from the asking prices of the listings shown (the cheapest one is left out: it is often a mistake or bait). It is what sellers ask, not what was sold.
+    function estimate(answer) {
+      const prices = (answer.divine ?? []).slice().sort((a, b) => a - b).slice(1);
+      if (prices.length < 4) return h('p', { class: 'hint' }, 'Poucos anúncios para estimar um valor.');
+      const at = share => prices[Math.min(prices.length - 1, Math.floor(prices.length * share))];
+      const worth = divine => divine >= 1 || !answer.exaltedPerDivine
+        ? `${divine.toLocaleString('pt-BR', { maximumFractionDigits: divine >= 10 ? 0 : 1 })} divine`
+        : `${(divine * answer.exaltedPerDivine).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} exalted`;
+      return h('p', { class: 'trade-estimate', title: 'Calculado com os preços pedidos nos anúncios, convertidos pelo câmbio do poe.ninja.' },
+        h('strong', {}, 'Valor aproximado: '), worth(at(0.25)) === worth(at(0.75)) ? `cerca de ${worth(at(0.5))}` : `${worth(at(0.25))} a ${worth(at(0.75))} (meio: ${worth(at(0.5))})`,
+        h('span', { class: 'hint' }, ` · baseado em ${prices.length} anúncios; é o preço pedido, não o vendido`));
+    }
+
     function listings() {
       const { state, answer } = session;
       if (state === 'wait') return h('p', { class: 'hint', role: 'status' }, 'Buscando no site de troca do jogo… leva alguns segundos.');
@@ -62,13 +75,13 @@ const Trade = (() => {
           h('p', {}, 'O site de troca não tem estas linhas, e elas ficaram fora da busca:'),
           h('ul', {}, answer.missing.map(t => h('li', {}, t)))),
         answer.listings.length === 0 ? h('p', {}, 'Nenhum anúncio online com esses valores.')
-          : h('table', { class: 'trade-list' },
+          : [estimate(answer), h('table', { class: 'trade-list' },
             h('thead', {}, h('tr', {}, h('th', {}, 'Preço'), h('th', {}, 'iLvl'), h('th', {}, 'Conta'), h('th', {}, 'Listado'))),
             h('tbody', {}, answer.listings.map(l => h('tr', {},
               h('td', {}, h('strong', {}, amount(l.amount)), ' ' + l.currency),
               h('td', {}, l.ilvl ?? ''),
               h('td', { title: l.character ? `Personagem: ${l.character}` : null }, l.account ?? ''),
-              h('td', {}, ago(l.indexed)))))),
+              h('td', {}, ago(l.indexed))))))],
         h('p', { class: 'hint' }, `${answer.total.toLocaleString('pt-BR')} anúncios na liga ${answer.league}; aqui os ${answer.listings.length} mais baratos.`));
     }
 
