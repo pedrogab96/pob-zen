@@ -22,7 +22,6 @@ sealed class MainWindow : Form
     readonly MessageRouter router = new();
     readonly Dialogs dialogs;
     readonly PoeAccount poe;
-    readonly EngineUpdate engineUpdate;
     readonly TradePrice tradePrice;
     readonly string? initialFile;
     GameHotkey? gameHotkey;
@@ -37,7 +36,6 @@ sealed class MainWindow : Form
         this.initialFile = initialFile;
         screen = new WebScreen(view);
         dialogs = new Dialogs(this);
-        engineUpdate = new EngineUpdate(PostToScreen);
         tradePrice = new TradePrice(message => { PostToScreen(message); tradeOverlay!.Post(message); });
         tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()));
         tradeBrowser = new TradeBrowser(this, DataFolder,
@@ -61,7 +59,7 @@ sealed class MainWindow : Form
         Load += async (_, _) => await Prepare();
         HandleCreated += (_, _) => gameHotkey ??= new GameHotkey(Handle);
         FormClosing += (_, e) => e.Cancel = !CanDiscardChanges("Fechar mesmo assim?");
-        FormClosed += (_, _) => { engine.Stop(); engineUpdate.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); tradeOverlay.Dispose(); tradeBrowser.Dispose(); };
+        FormClosed += (_, _) => { engine.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); tradeOverlay.Dispose(); tradeBrowser.Dispose(); };
     }
 
     protected override void WndProc(ref Message m)
@@ -146,9 +144,6 @@ sealed class MainWindow : Form
         {
             if ((string?)m["url"] is { } url) tradeBrowser.Navigate(url); else tradeBrowser.Go((string)m["action"]!);
         })));
-        router.On("engineInfo", _ => PostToScreen(engineUpdate.Info()));
-        router.On("engineLatest", m => _ = engineUpdate.LatestAsync());
-        router.On("engineTest", m => engineUpdate.Run((string?)m["version"] ?? "", (bool?)m["use"] ?? false));
         router.On("save", m => BeginInvoke(new Action(() => SaveBuild((string)m["name"]!, (string)m["xml"]!, (string)m["path"]!, (bool)m["ask"]!))));
     }
 

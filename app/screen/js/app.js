@@ -77,7 +77,6 @@ const App = (() => {
     wireButtons();
     ImportCode.init();
     ImportPoe.init();
-    EngineUpdate.init();
     Host.send('screenReady'); // the app starts the engine when it gets this
   }
 
