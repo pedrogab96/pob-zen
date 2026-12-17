@@ -12,14 +12,15 @@ const Passives = (() => {
     byId('points').title = `${sets.map((s, i) => 'Conjunto de armas ' + (i + 1) + ': ' + s).join('. ')}. Ascendência: ${asc}.`;
   }
 
-  // Attribute points on the path: starts with the attribute the build uses most.
-  function setDefaultAttribute(a) {
-    byId('attribute').value = a.Strength >= a.Dexterity && a.Strength >= a.Intelligence ? 'Strength' : a.Dexterity >= a.Intelligence ? 'Dexterity' : 'Intelligence';
+  // A path with attribute passives asks which attribute they give, in the window of the tree; the others are allocated at once.
+  function allocate(n) {
+    const node = TreeModel.state.byId.get(n.id);
+    if (n.needsAttribute && node) TreeDetails.choose(node, n.cost);
+    else Build.change(r => `Passiva ${n.name} alocada por ${pointsLabel(r.added)}`, 'passive_allocate', { id: n.id });
   }
 
-  let picked = null;  // the passive of the list shown on the map
   function pick(id) {
-    picked = id;
+    if (TreeModel.state.picked === id) { TreeDetails.select(null); return; }
     for (const li of byId('list').children) li.classList.toggle('picked', +li.dataset.id === id || li.dataset.id === String(id));
     Tree.focusPassive(id);
   }
@@ -27,15 +28,23 @@ const Passives = (() => {
   function renderFound() {
     const found = State.found;
     byId('foundText').textContent = !found ? '' : !found.total ? 'Nada encontrado. Tente outra palavra em inglês.' : found.total > found.list.length ? `Mostrando ${found.list.length} de ${found.total}. Escreva mais para reduzir.` : `${found.total} ${found.total === 1 ? 'resultado' : 'resultados'}`;
-    byId('attributeBox').hidden = !found?.list.some(n => n.needsAttribute);
-    byId('list').replaceChildren(...(found?.list ?? []).map(n => h('li', { 'data-id': n.id, class: n.id === picked ? 'picked' : null, onclick: ev => { if (!ev.target.closest('button')) pick(n.id); } },
+    byId('list').replaceChildren(...(found?.list ?? []).map(n => h('li', { 'data-id': n.id, class: n.id === TreeModel.state.picked ? 'picked' : null, onclick: ev => { if (!ev.target.closest('button')) pick(n.id); } },
       h('div', {}, h('strong', {}, n.name), h('small', {}, ` ${PASSIVE_TYPES[n.type] ?? n.type}${n.ascendancy ? ', ' + n.ascendancy : ''}`),
-        h('ul', { class: 'lines' }, n.lines.map(Dom.statLine)),
-        n.needsAttribute && h('p', { class: 'hint' }, 'Há pontos de atributo no caminho: escolha acima no que viram.')),
+        h('ul', { class: 'lines' }, n.lines.map(Dom.statLine))),
       n.allocated ? h('span', { class: 'hint' }, 'Alocada')
-        : h('button', { class: 'strong', onclick: () => Build.change(r => `Passiva ${n.name} alocada por ${pointsLabel(r.added)}`, 'passive_allocate', { id: n.id, attribute: byId('attribute').value }) },
+        : h('button', { class: 'strong', onclick: () => allocate(n) },
           `Alocar · ${n.cost} ${n.cost === 1 ? 'pt' : 'pts'}`))));
   }
 
-  return { renderPoints, renderFound, setDefaultAttribute };
+  // The list starts hidden, beside the map; the slim handle opens and closes it.
+  byId('toggleList').onclick = () => {
+    const list = byId('passivesList'), btn = byId('toggleList');
+    list.hidden = !list.hidden;
+    btn.setAttribute('aria-expanded', String(!list.hidden));
+    btn.textContent = list.hidden ? '‹' : '›';
+    btn.title = list.hidden ? 'Mostrar a lista de passivas' : 'Esconder a lista de passivas';
+    if (!list.hidden) { Build.searchPassives(); byId('search').focus(); }
+  };
+
+  return { renderPoints, renderFound };
 })();

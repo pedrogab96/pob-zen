@@ -34,6 +34,7 @@ const TreeModel = (() => {
     background: null,   // the build's class (its portrait and ring are drawn, as PoB does)
     currentAscend: null,// the build's ascendancy, or null
     selected: null,     // node in the side card (clicked)
+    picked: null,       // node id chosen in the Passives list (ringed on the map until another is chosen)
     hovered: null,      // node under the mouse (hover card)
     preview: null,      // hover colours from the engine: { id, green: Set of path ids, red: Set of dependent ids } or null
     compare: null,      // passives only in this build and only in the one being compared: { mine, other, otherAll: Sets of ids, otherAscend } or null

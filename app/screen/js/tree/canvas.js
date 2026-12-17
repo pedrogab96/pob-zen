@@ -339,6 +339,7 @@ const TreeCanvas = (() => {
     const circle = (n, color, addPx, strokePx) => n && addShape(list, SHAPE.ring, n, artSize(n) / 2, color, { minPx: dotPx(n), addPx, strokePx });
     for (const [set, color] of previewSets()) for (const id of set) circle(state.byId.get(id), color, 2, 2);
     for (const id of state.searchIds ?? []) circle(state.byId.get(id), rgba(STYLE.color.found), 3, 2);
+    circle(state.byId.get(state.picked), rgba('rgba(255, 225, 90, 1)'), 16, 4);  // the passive chosen in the list: big gold ring
     circle(state.hovered, rgba(STYLE.color.chosen), 4, 1.5);
     circle(state.selected, rgba(STYLE.color.chosen), 4, 2);
     return list;

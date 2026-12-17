@@ -23,7 +23,7 @@ const Build = (() => {
       announcePending();
       render();
       refresh();
-      if (!Dom.byId('passives').hidden) searchPassives();
+      if (!Dom.byId('passivesList').hidden) searchPassives();
       return true;
     } catch (e) {
       if (e.message) onError(e.message);
@@ -57,7 +57,6 @@ const Build = (() => {
       State.lostPassives = r.lostPassives;
       State.lostGems = r.lostGems;
       if (!r.items.some(e => e.slot === State.slot)) State.slot = r.items[0].slot;
-      Passives.setDefaultAttribute(r.attributes);
       Dom.byId('search').value = '';
     });
   }

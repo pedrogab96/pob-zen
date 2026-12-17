@@ -64,7 +64,7 @@ const Compare = (() => {
   function showTree(on) {
     const stage = byId('treeStage');
     if (on && State.other) treeHost.append(stage);
-    else byId('tree').insertBefore(stage, byId('treeDetail'));
+    else byId('tree').querySelector('.tree-body').prepend(stage);
     markTree(on && !!State.other);
     Tree.appear();
   }

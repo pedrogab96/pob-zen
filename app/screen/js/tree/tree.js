@@ -147,7 +147,6 @@ const Tree = (() => {
     hoverCard.hidden = true;
     summary.classList.remove('worse');
     summary.textContent = T.summary(state.nodes.length.toLocaleString('pt-BR'), state.totalNodes.toLocaleString('pt-BR'), state.allocated, state.version.replace('_', ','));
-    TreeDetails.show(state.selected);
     if (state.searchText) search(state.searchText);
     TreeCanvas.rebuild();
   }
@@ -182,6 +181,8 @@ const Tree = (() => {
   async function focusPassive(id) {
     const n = state.byId.get(id);
     if (!n || !state.loaded) return;
+    state.picked = id;
+    TreeCanvas.requestDraw();
     let info = infoCache.get(id);
     if (!info) {
       try { info = await Engine.request('passive_info', { id, mode: state.mode }, { quiet: true }); } catch { return; }
@@ -269,7 +270,7 @@ const Tree = (() => {
   Dom.byId('treeIn').onclick = () => zoomBy(1.15);
   Dom.byId('treeOut').onclick = () => zoomBy(1 / 1.15);
   Dom.byId('treeFit').onclick = fitAll;
-  // The canvas shrinks when the detail box under it grows. Draw at once, so no blank frame is painted (that was the blink).
+  // When the stage changes size, draw at once, so no blank frame is painted (that was the blink).
   new ResizeObserver(() => {
     TreeCanvas.measure();
     TreeCanvas.drawNow();
@@ -287,7 +288,6 @@ const Tree = (() => {
   canvas.setAttribute('aria-label', T.canvasLabel);
 
   TreeArt.init(TreeCanvas.rebuild);
-  TreeDetails.show(null);
 
   TreeModes.onChange = () => { infoCache.clear(); state.preview = null; App.reloadTree(); };
 
