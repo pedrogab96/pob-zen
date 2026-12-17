@@ -10,11 +10,11 @@ namespace Oficina.Ui;
 /// One lookup = one search + one fetch of the 10 cheapest listings. The site limits requests, so calls are spaced, a "wait" answer
 /// is obeyed, and each answer is kept for ten minutes. Prices in other currencies are turned into divine with poe.ninja's rates.
 /// </summary>
-sealed class TradePrice(Action<JsonObject> post)
+sealed class TradePrice(Action<JsonObject> post, string folder)
 {
     const string Trade = "https://www.pathofexile.com/api/trade2/";
     const string Rates = "https://poe.ninja/poe2/api/economy/exchange/current/overview?type=Currency&league=";
-    static readonly TimeSpan Keep = TimeSpan.FromMinutes(10), Gap = TimeSpan.FromMilliseconds(2200);
+    static readonly TimeSpan Keep = TimeSpan.FromMinutes(10), Gap = TimeSpan.FromMilliseconds(2200), Fresh = TimeSpan.FromDays(1);
     const int Listings = 10, Shown = 20, FetchAtOnce = 10;
 
     readonly HttpClient http = Client();
@@ -74,19 +74,7 @@ sealed class TradePrice(Action<JsonObject> post)
     {
         var wait = blockedUntil - DateTime.UtcNow;
         if (wait > TimeSpan.Zero) return Error($"O site do jogo pediu para esperar. Tente de novo em {(int)wait.TotalSeconds + 1} segundos.");
-        if (await League() == null) return Error("Não consegui saber a liga atual do jogo.");
-        if (stats == null)
-        {
-            var body = await Send(HttpMethod.Get, Trade + "data/stats", null);
-            if (body == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
-            stats = ParseStats(body);
-        }
-        if (gearBases == null)
-        {
-            var body = await Send(HttpMethod.Get, Trade + "data/items", null);
-            if (body == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
-            gearBases = ParseGear(body);
-        }
+        if (await Lists() is { } problem) return Error(problem);
         var gear = gearBases.Contains((string)spec["baseName"]!);
 
         var filters = new JsonArray();
@@ -100,17 +88,28 @@ sealed class TradePrice(Action<JsonObject> post)
             if (line["max"] is { } max) value["max"] = max.DeepClone();
             filters.Add(new JsonObject { ["id"] = id, ["value"] = value, ["disabled"] = false });
         }
-        var query = new JsonObject { ["status"] = new JsonObject { ["option"] = "online" }, ["type"] = (string)spec["baseName"]! };
+        var query = new JsonObject { ["status"] = new JsonObject { ["option"] = (string?)spec["status"] ?? "online" } };
+        if ((bool?)spec["useBase"] != false) query["type"] = (string)spec["baseName"]!;
         if ((string?)spec["rarity"] == "UNIQUE") query["name"] = (string)spec["name"]!;
+        var kind = new JsonObject();
+        if ((string?)spec["rarityOption"] is { } rarity and not "any") kind["rarity"] = new JsonObject { ["option"] = rarity };
+        var level = new JsonObject();
+        if (spec["levelMin"] is { } levelMin) level["min"] = levelMin.DeepClone();
+        if (spec["levelMax"] is { } levelMax) level["max"] = levelMax.DeepClone();
+        if (level.Count > 0) kind["ilvl"] = level;
+        if (kind.Count > 0) query["filters"] = new JsonObject { ["type_filters"] = new JsonObject { ["filters"] = kind } };
         if (filters.Count > 0) query["stats"] = new JsonArray(new JsonObject { ["type"] = "and", ["filters"] = filters });
         var body2 = new JsonObject { ["query"] = query, ["sort"] = new JsonObject { ["price"] = "asc" } };
+
+        // Only the link: the search is written in the address and the page runs it, so the site is not asked here.
+        if ((bool?)spec["linkOnly"] == true)
+            return new JsonObject { ["total"] = 0, ["league"] = league, ["listings"] = new JsonArray(), ["missing"] = missing, ["divine"] = new JsonArray(),
+                ["link"] = $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(league!)}?q={Uri.EscapeDataString(body2.ToJsonString())}" };
 
         var search = await Send(HttpMethod.Post, Trade + "search/poe2/" + Uri.EscapeDataString(league!), body2.ToJsonString());
         if (search == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
         var found = JsonNode.Parse(search)!;
         var link = $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(league!)}/{(string)found["id"]!}";
-        if ((bool?)spec["linkOnly"] == true)
-            return new JsonObject { ["total"] = (int?)found["total"] ?? 0, ["league"] = league, ["listings"] = new JsonArray(), ["missing"] = missing, ["divine"] = new JsonArray(), ["link"] = link };
         var ids = found["result"]!.AsArray().Take(Shown).Select(x => (string)x!).ToList();
         var listings = new JsonArray();
         var divine = new JsonArray();
@@ -143,10 +142,48 @@ sealed class TradePrice(Action<JsonObject> post)
         };
     }
 
+    /// <summary>Loads the league and the site's affix and item lists, once per day: they are kept on disk, so only the first start of the day waits for the site. Returns the problem, or null.</summary>
+    async Task<string?> Lists()
+    {
+        if (league == null && await League() == null) return "Não consegui saber a liga atual do jogo.";
+        if (stats == null)
+        {
+            if (await Cached("stats") is not { } body) return Waiting;
+            stats = ParseStats(body);
+        }
+        if (gearBases == null)
+        {
+            if (await Cached("items") is not { } body) return Waiting;
+            gearBases = ParseGear(body);
+        }
+        return null;
+    }
+
+    const string Waiting = "O site do jogo pediu para esperar. Tente de novo em instantes.";
+
     async Task<string?> League()
     {
-        league ??= (string?)JsonNode.Parse(await Send(HttpMethod.Get, Trade + "data/leagues", null) ?? "{}")?["result"]?[0]?["id"];
+        league ??= (string?)JsonNode.Parse(await Cached("leagues") ?? "{}")?["result"]?[0]?["id"];
         return league;
+    }
+
+    /// <summary>A "data/{name}" list of the trade site: from disk when it is under a day old, else from the site (and then written to disk).</summary>
+    async Task<string?> Cached(string name)
+    {
+        var file = Path.Combine(folder, "trade-" + name + ".json");
+        if (File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < Fresh) return await File.ReadAllTextAsync(file);
+        var body = await Send(HttpMethod.Get, Trade + "data/" + name, null);
+        if (body != null) { Directory.CreateDirectory(folder); await File.WriteAllTextAsync(file, body); }
+        return body;
+    }
+
+    /// <summary>Called when the app opens, so the first search already has the league and the lists.</summary>
+    public async Task WarmUp()
+    {
+        await turn.WaitAsync();
+        try { await Lists(); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or IOException) { }
+        finally { turn.Release(); }
     }
 
     // The trade site names an affix with "#" where the number goes ("+# to maximum Life"). The same is done to the item's line before looking it up.

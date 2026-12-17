@@ -36,7 +36,7 @@ sealed class MainWindow : Form
         this.initialFile = initialFile;
         screen = new WebScreen(view);
         dialogs = new Dialogs(this);
-        tradePrice = new TradePrice(message => { PostToScreen(message); tradeOverlay!.Post(message); });
+        tradePrice = new TradePrice(message => { PostToScreen(message); tradeOverlay!.Post(message); }, Path.Combine(DataFolder, "trade"));
         tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()));
         tradeBrowser = new TradeBrowser(this, DataFolder,
             text => PostToScreen(new JsonObject { ["type"] = "tradeItemText", ["text"] = text }), ReportError,
@@ -86,6 +86,7 @@ sealed class MainWindow : Form
         {
             await screen.StartAsync(DataFolder, Path.Combine(AppContext.BaseDirectory, "screen"));
             await tradeOverlay.StartAsync(DataFolder, Path.Combine(AppContext.BaseDirectory, "screen"));
+            _ = tradePrice.WarmUp();
         }
         catch (WebView2RuntimeNotFoundException)
         {

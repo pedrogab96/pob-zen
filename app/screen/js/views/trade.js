@@ -18,6 +18,8 @@ const Trade = (() => {
     if (minutes < 60 * 48) return `há ${Math.round(minutes / 60)} h`;
     return `há ${Math.round(minutes / 1440)} dias`;
   };
+  const STATUS = [['securable', 'Instant buyout'], ['available', 'Instant buyout e em pessoa'], ['online', 'Em pessoa (online)'], ['any', 'Qualquer']];
+  const RARITY = [['any', 'Qualquer'], ['nonunique', 'Qualquer, menos único'], ['normal', 'Normal'], ['magic', 'Mágico'], ['rare', 'Raro'], ['unique', 'Único']];
   const amount = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const number = value => value == null || Number.isNaN(value) ? undefined : value;
 
@@ -28,7 +30,7 @@ const Trade = (() => {
     function open(item, effect = []) {
       if (!item) return;
       const rows = item.lines.filter(l => !l.rune).map(l => { const value = valueOf(l.text); return { text: l.text, value, min: value, max: null, on: true }; });
-      session = { item, effect, rows, broad: false, serial: 0, state: 'form', answer: null, name: item.name.replace(', ' + item.baseName, '') };
+      session = { item, effect, rows, broad: false, status: 'available', useBase: true, rarityOption: item.rarity.toLowerCase(), levelMin: null, levelMax: null, serial: 0, state: 'form', answer: null, name: item.name.replace(', ' + item.baseName, '') };
       draw();
     }
 
@@ -43,7 +45,7 @@ const Trade = (() => {
       const key = `${session.name}|${++session.serial}`;
       Object.assign(session, { key, state: 'wait', answer: null, inBrowser });
       const filters = session.rows.filter(r => r.on).map(r => ({ text: r.text, min: number(r.min), max: number(r.max) }));
-      Host.send('tradeSearch', { key, name: session.name, baseName: session.item.baseName, rarity: session.item.rarity, filters, linkOnly: inBrowser });
+      Host.send('tradeSearch', { key, name: session.name, baseName: session.item.baseName, rarity: session.item.rarity, status: session.status, useBase: session.useBase, rarityOption: session.rarityOption, levelMin: number(session.levelMin), levelMax: number(session.levelMax), filters, linkOnly: inBrowser });
       draw();
     }
 
@@ -90,18 +92,22 @@ const Trade = (() => {
     function draw() {
       if (!session) return;
       const { item, rows } = session;
+      const all = h('input', { type: 'checkbox', class: 'trade-all', 'aria-label': 'Marcar ou desmarcar todos os afixos',
+        onchange: e => { for (const row of rows) row.on = e.target.checked; root.querySelectorAll('.trade-mods input[type=checkbox]').forEach(box => { box.checked = e.target.checked; }); } });
+      const syncAll = () => { const on = rows.filter(r => r.on).length; all.checked = on === rows.length; all.indeterminate = on > 0 && on < rows.length; };
+      syncAll();
       root.replaceChildren(
         h('div', { class: 'trade-title', onmousedown: drag ? e => { if (e.target.tagName !== 'BUTTON') Host.send('overlayDrag'); } : null },
           h('span', {}, 'Oficina de Builds · Preço no trade'),
           h('button', { class: 'gp-close', 'aria-label': 'Fechar', title: 'Fechar', onclick: onClose }, '×')),
         h('div', { class: 'trade-body' },
-          h('div', { class: 'trade-item' }, h('h2', { id: 'tradeTitle', class: 'r-' + item.rarity }, session.name), h('p', {}, item.baseName)),
+          h('div', { class: 'trade-item' }, h('h2', { id: 'tradeTitle', class: 'r-' + item.rarity }, item.rarity === 'UNIQUE' ? session.name : item.baseName), item.rarity === 'UNIQUE' && h('p', {}, item.baseName)),
           session.effect.length > 0 && h('ul', { class: 'trade-effect' }, session.effect.map(t => h('li', {}, t))),
           h('section', { 'aria-label': 'Afixos' },
-            h('div', { class: 'trade-mods-head' }, h('span', {}, 'Afixos'), h('span', {}, 'mín'), h('span', {}, 'máx')),
+            h('div', { class: 'trade-mods-head' }, h('label', { title: 'Marcar ou desmarcar todos os afixos' }, rows.length > 0 && all, ' Afixos'), h('span', {}, 'mín'), h('span', {}, 'máx')),
             rows.length === 0 ? h('p', { class: 'hint' }, 'Este item não tem afixos. A busca será só pelo nome ou tipo.')
               : h('ul', { class: 'trade-mods' }, rows.map(row => h('li', {},
-                h('label', {}, h('input', { type: 'checkbox', checked: row.on, onchange: e => { row.on = e.target.checked; } }), h('span', {}, row.text)),
+                h('label', {}, h('input', { type: 'checkbox', checked: row.on, onchange: e => { row.on = e.target.checked; syncAll(); } }), h('span', {}, row.text)),
                 row.value == null ? h('span', { class: 'trade-nofield' }) : h('input', { type: 'number', step: 'any', class: 'trade-min', 'aria-label': 'Mínimo de ' + row.text, value: row.min ?? '',
                   onchange: e => { row.min = e.target.value === '' ? null : Number(e.target.value); } }),
                 row.value == null ? h('span', { class: 'trade-nofield' }) : h('input', { type: 'number', step: 'any', class: 'trade-max', 'aria-label': 'Máximo de ' + row.text, placeholder: 'máx', value: row.max ?? '',
@@ -109,6 +115,12 @@ const Trade = (() => {
             h('div', { class: 'trade-modes' },
               h('label', {}, h('input', { type: 'radio', name: 'trade-mode', checked: !session.broad, onchange: () => setBroad(false) }), ' Preço rápido'),
               h('label', {}, h('input', { type: 'radio', name: 'trade-mode', checked: session.broad, onchange: () => setBroad(true) }), ' Amplo (-10%)')),
+            h('div', { class: 'trade-options' },
+              h('label', {}, 'Venda: ', h('select', { onchange: e => { session.status = e.target.value; } }, STATUS.map(([value, label]) => h('option', { value, selected: value === session.status }, label)))),
+              h('label', {}, h('input', { type: 'checkbox', checked: session.useBase, onchange: e => { session.useBase = e.target.checked; } }), ' Incluir a base na busca'),
+              h('label', {}, 'Raridade: ', h('select', { onchange: e => { session.rarityOption = e.target.value; } }, RARITY.map(([value, label]) => h('option', { value, selected: value === session.rarityOption }, label)))),
+              h('label', {}, 'Nível do item: ', h('input', { type: 'number', min: 0, class: 'trade-min', 'aria-label': 'Nível mínimo do item', placeholder: 'mín', value: session.levelMin ?? '', onchange: e => { session.levelMin = e.target.value === '' ? null : Number(e.target.value); } }),
+                h('input', { type: 'number', min: 0, class: 'trade-max', 'aria-label': 'Nível máximo do item', placeholder: 'máx', value: session.levelMax ?? '', onchange: e => { session.levelMax = e.target.value === '' ? null : Number(e.target.value); } }))),
             h('button', { class: 'strong trade-go', disabled: session.state === 'wait', onclick: () => search() }, 'Pesquisar'),
             onBrowser && h('button', { class: 'trade-go', disabled: session.state === 'wait', title: 'Abre esta busca na página de trade dentro do app, para você mudar os filtros lá.', onclick: () => search(true) }, 'Abrir no navegador')),
           h('section', { 'aria-label': 'Anúncios', class: 'trade-results' }, listings())));

@@ -61,9 +61,9 @@ sealed class TradeBrowser
             view.CoreWebView2.Navigate(pendingUrl ?? Site + "trade2/search/poe2");
             pendingUrl = null;
         }
-        else if (pendingUrl != null)
+        else if (pendingUrl != null && view.CoreWebView2 != null)
         {
-            view.CoreWebView2?.Navigate(pendingUrl);
+            view.CoreWebView2.Navigate(pendingUrl);
             pendingUrl = null;
         }
         view.Bounds = bounds;
