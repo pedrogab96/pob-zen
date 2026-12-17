@@ -178,6 +178,26 @@ const Tree = (() => {
     return best;
   }
 
+  // Shows a passive from the Passives list: the map centres on it and its path, and the path is painted green as on hover.
+  async function focusPassive(id) {
+    const n = state.byId.get(id);
+    if (!n || !state.loaded) return;
+    let info = infoCache.get(id);
+    if (!info) {
+      try { info = await Engine.request('passive_info', { id, mode: state.mode }, { quiet: true }); } catch { return; }
+      infoCache.set(id, info);
+    }
+    const nodes = [n, ...(info.pathIds ?? []).map(p => state.byId.get(p)).filter(Boolean)];
+    const xs = nodes.map(p => p.x), ys = nodes.map(p => p.y);
+    const { width, height } = TreeViewport.size();
+    const w = Math.max(Math.max(...xs) - Math.min(...xs), 2000), hgt = Math.max(Math.max(...ys) - Math.min(...ys), 2000);
+    const v = TreeViewport.v;
+    v.k = Math.min(Math.max(Math.min(width / w, height / hgt) * 0.6, 0.12), 0.35);
+    v.x = width / 2 - (Math.min(...xs) + Math.max(...xs)) / 2 * v.k;
+    v.y = height / 2 - (Math.min(...ys) + Math.max(...ys)) / 2 * v.k;
+    setPreview(n, info);
+  }
+
   // The view changes (zoom, drag or keys): the canvas draws it at once; there is no engine call.
   function changed() { TreeCanvas.requestDraw(); }
 
@@ -271,5 +291,5 @@ const Tree = (() => {
 
   TreeModes.onChange = () => { infoCache.clear(); state.preview = null; App.reloadTree(); };
 
-  return { show, loading, error, appear };
+  return { show, loading, error, appear, focusPassive };
 })();

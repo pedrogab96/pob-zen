@@ -23,7 +23,7 @@ const App = (() => {
   // The tree comes from the engine only when its tab is open, and again when the build changes.
   const key = () => State.current.xml + '|' + TreeModel.state.mode;
   function loadTree() {
-    if (!State.current || (byId('tree').hidden && byId('compare').hidden) || State.treeXml === key()) return;
+    if (!State.current || (byId('tree').hidden && byId('compare').hidden && byId('passives').hidden) || State.treeXml === key()) return;
     const xml = State.current.xml, carried = State.current.tree;
     delete State.current.tree;
     State.treeXml = key();
@@ -45,7 +45,8 @@ const App = (() => {
     if (tab === 'Passives') { Build.searchPassives(); byId('search').focus(); }
     Compare.showTree(tab === 'Compare');
     TradePage.visible(tab === 'Trade');
-    if (tab === 'Tree' || tab === 'Compare') { Tree.appear(); loadTree(); }
+    if (tab === 'Passives') byId('passivesTree').append(byId('treeStage'));  // the same map as the Tree tab, beside the list
+    if (tab === 'Tree' || tab === 'Compare' || tab === 'Passives') { Tree.appear(); loadTree(); }
   }
 
   function wireButtons() {

@@ -65,11 +65,14 @@
       <section id="gemDetail" aria-label="Detalhes da gema" hidden></section>
     </div>
     <div id="passives" role="tabpanel" aria-labelledby="tabPassives" hidden>
-      <label>O que você quer melhorar? <input id="search" type="search" placeholder="Nome ou efeito, em inglês. Ex.: spell damage" autocomplete="off" spellcheck="false"></label>
-      <div id="shortcuts"></div>
-      <p id="points" class="hint"></p>
-      <div class="found-bar"><p id="foundText"></p><label>Pontos de atributo no caminho viram <select id="attribute"><option>Strength</option><option>Dexterity</option><option>Intelligence</option></select></label></div>
-      <ul id="list"></ul>
+      <div class="passives-list">
+        <input id="search" type="search" placeholder="Buscar passiva (em inglês). Ex.: spell damage" aria-label="Buscar passiva" autocomplete="off" spellcheck="false">
+        <div id="shortcuts"></div>
+        <p id="points" class="hint"></p>
+        <div class="found-bar"><p id="foundText"></p><label id="attributeBox" hidden>Pontos de atributo no caminho viram <select id="attribute"><option>Strength</option><option>Dexterity</option><option>Intelligence</option></select></label></div>
+        <ul id="list"></ul>
+      </div>
+      <div id="passivesTree" class="passives-tree"></div>
     </div>
     <div id="tree" role="tabpanel" aria-labelledby="tabTree" hidden>
       <div class="tree-top">

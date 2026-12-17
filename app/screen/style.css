@@ -127,11 +127,15 @@ textarea { flex: 1 0 190px; resize: vertical; font: 12px/1.5 Consolas, monospace
 .r-UNIQUE, .r-RELIC { color: #e59556; }
 .empty { color: var(--weak); }
 
-#passives { display: flex; flex-direction: column; padding: 14px 16px 0; gap: 10px; }
-#passives > label { display: grid; gap: 5px; font-size: 16px; font-weight: 600; }
+#passives:not([hidden]) { display: flex; gap: 16px; padding: 14px 16px 12px; overflow: hidden; }
+.passives-list { flex: 0 0 44%; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.passives-tree { flex: 1; min-width: 0; display: flex; }
+.passives-tree #treeStage { flex: 1; min-height: 0; }
+#list > li.picked { background: #232a36; }
+#list > li { cursor: pointer; }
 #search { font-size: 15px; font-weight: 400; padding: 9px 13px; }
 #shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
-#shortcuts button { border-radius: 16px; padding: 4px 13px; font-size: 13px; }
+#shortcuts button { border-radius: 14px; padding: 2px 10px; font-size: 12px; }
 .found-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; font-size: 13px; }
 .found-bar select { padding: 4px 8px; }
 #list { overflow-y: auto; flex: 1; }
