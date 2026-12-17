@@ -1,36 +1,97 @@
-/* Price window (button "Preço no trade" in the app and Ctrl+D over the game): dark panel with gold headings, as in PoE Overlay II */
-#tradeSearch { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto; }
-.trade-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 6px 14px; color: var(--weak); font-size: 12.5px; background: #0003; border-bottom: 1px solid #343943; user-select: none; }
-.trade-title .gp-close { width: 26px; height: 26px; font-size: 17px; background: none; border: 0; }
-.trade-body { padding: 10px 12px 14px; }
-.trade-item { text-align: center; padding: 6px 8px 8px; margin-bottom: 8px; border: 1px solid #655338; background: linear-gradient(#2d281d, #1a1813); }
-.trade-item h2 { margin: 0; font: 17px/1.3 Georgia, serif; letter-spacing: .02em; }
-.trade-item p { color: var(--weak); font-size: 12.5px; }
-.trade-effect { margin: 0 0 8px; padding: 6px 10px; font-size: 12.5px; color: var(--weak); border: 1px solid var(--line); background: #0002; }
-.trade-mods-head { display: grid; grid-template-columns: 1fr 64px 64px; gap: 6px; padding: 0 2px 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--weak); }
-.trade-mods { margin: 0 0 8px; }
-.trade-mods li { display: grid; grid-template-columns: 1fr 64px 64px; gap: 6px; align-items: center; padding: 3px 2px; border-bottom: 1px solid #2a2d35; }
-.trade-mods label { display: flex; gap: 8px; align-items: center; padding: 3px 8px; font-size: 13px; color: #b8b9ff; background: #20203a55; border: 1px solid #2f2f55; }
-.trade-mods input[type=checkbox], .trade-modes input { padding: 0; accent-color: var(--accent); }
-.trade-mods input[type=number] { width: 64px; padding: 3px 6px; text-align: right; }
-.trade-modes { display: flex; justify-content: center; gap: 26px; margin: 10px 0; }
-.trade-go { width: 100%; padding: 9px; letter-spacing: .06em; }
-.trade-results { margin-top: 12px; }
-.trade-list { width: 100%; border-collapse: collapse; font-size: 13px; }
-.trade-list th, .trade-list td { padding: 4px 8px; text-align: left; border-bottom: 1px solid #2a2d35; white-space: nowrap; }
-.trade-list th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--weak); font-weight: 400; }
-.trade-list td:nth-child(3) { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-body.trade-page { display: block; overflow: auto; background: #14161b; }
-.trade-estimate { margin: 8px 0; padding: 8px 10px; border: 1px solid #655338; background: #1d1a14; font-size: 13px; line-height: 1.4; }
+/* Price window (button "Preço no trade" in the app and Ctrl+D over the game) */
+#tradeSearch, body.trade-page { --base: #15171c; --field: #1f2229; --edge: #ffffff14; --gold: #e2b566; background: var(--base); }
+#tradeSearch { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto; border: 1px solid #ffffff1f; border-radius: 14px; }
+body.trade-page { display: block; overflow: auto; }
+.trade-title { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 18px; background: var(--base); border-bottom: 1px solid var(--edge); user-select: none; }
+.trade-title-text { flex: 1; font-weight: 600; }
+.trade-body { display: grid; gap: 14px; padding: 16px 18px 18px; }
+.trade-icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+.trade-tool { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--weak); background: none; border: 0; border-radius: 8px; }
+.trade-tool:hover { color: var(--text); background: var(--field); }
+
+.trade-item { text-align: center; }
+.trade-item h2 { margin: 0; font-size: 21px; }
+#tradeSearch h2.r-RARE { color: #ecd872; }
+#tradeSearch h2.r-MAGIC { color: #9db0f7; }
+#tradeSearch h2.r-UNIQUE { color: #e59556; }
+#tradeSearch h2.r-NORMAL { color: #dcdcdc; }
+.trade-item p { margin-top: 4px; color: var(--weak); font-size: 12.5px; }
+.trade-base { padding: 5px 16px; font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 10px; }
+.trade-base:hover:not(:disabled) { background: var(--field); border-color: transparent; }
+.trade-base[aria-pressed=true] { background: #e2b56624; border-color: #e2b56670; }
+.trade-effect { padding: 8px 12px; font-size: 12.5px; color: var(--weak); background: var(--field); border-radius: 10px; }
+
+.trade-body input[type=number], .trade-body select { background: var(--field); border: 1px solid transparent; border-radius: 8px; }
+.trade-body input[type=number] { width: 100%; min-width: 0; padding: 6px 8px; text-align: center; appearance: textfield; }
+.trade-body input[type=number]::-webkit-inner-spin-button { appearance: none; }
+.trade-body input[type=number]:hover, .trade-body select:hover { border-color: #ffffff2e; }
+
+.trade-options { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 8px; }
+.trade-options > div > span { display: block; margin-bottom: 4px; color: var(--weak); font-size: 12.5px; }
+.trade-range { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.trade-mods-head, .trade-mods li { display: grid; grid-template-columns: 1fr 62px 62px; gap: 6px; align-items: center; }
+.trade-mods-head { margin-bottom: 6px; color: var(--weak); font-size: 12.5px; text-align: center; }
+.trade-text { justify-self: start; padding: 2px 6px; color: var(--weak); font-size: 12.5px; background: none; border: 0; border-radius: 6px; }
+.trade-text:hover { color: var(--text); background: var(--field); }
+.trade-mods { display: grid; gap: 5px; }
+/* The whole line is the switch: lit when it goes into the search */
+.trade-mods label { padding: 6px 12px; color: #8b8e99; border-radius: 8px; cursor: pointer; }
+.trade-mods label:hover { background: var(--field); }
+.trade-mods label:has(:checked) { color: #c3c8ff; background: #343a6e; }
+.trade-mods label:has(:focus-visible) { outline: 2px solid var(--accent); }
+.trade-mods input[type=checkbox] { position: absolute; opacity: 0; pointer-events: none; }
+.trade-mods li:has(:checked) input[type=number] { color: var(--text); }
+.trade-mods li:not(:has(:checked)) input[type=number] { color: #8b8e99; opacity: .6; }
+
+.trade-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--field); border-radius: 10px; }
+.trade-modes button { padding: 6px; color: var(--weak); background: none; border: 0; border-radius: 7px; }
+.trade-modes button:hover { color: var(--text); }
+.trade-modes button[aria-pressed=true] { color: var(--text); background: #383d49; }
+
+.trade-actions { display: flex; gap: 8px; }
+.trade-actions button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border: 0; border-radius: 10px; }
+.trade-go { color: #1d1608; font-weight: 600; background: var(--gold); }
+.trade-go:hover:not(:disabled) { background: #f0c882; }
+.trade-browser { background: var(--field); }
+.trade-browser:hover:not(:disabled) { background: #2b2f39; }
+
+.trade-filters { display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px; }
+.trade-body select { width: 100%; min-width: 0; padding: 7px 10px; }
+/* Dropdown drawn by the page, so that it can show the currency pictures (an older WebView2 falls back to the plain one) */
+@supports (appearance: base-select) {
+  .trade-body select, .trade-body select::picker(select) { appearance: base-select; }
+  .trade-body select { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .trade-body select > button { flex: 1 1 0; min-width: 0; padding: 0; text-align: left; background: none; border: 0; overflow: hidden; }
+  .trade-body selectedcontent, .trade-body option { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .trade-body selectedcontent { min-width: 0; }
+  .trade-body selectedcontent span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .trade-body select::picker-icon { content: ""; flex: none; width: 6px; height: 6px; margin: -3px 3px 0 0; border: solid var(--weak); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .trade-body select::picker(select) { margin-top: 4px; padding: 5px; max-height: 320px; color: var(--text); background: #23262e; border: 1px solid #ffffff24; border-radius: 10px; box-shadow: 0 12px 32px #0009; }
+  .trade-body option { padding: 6px 10px; border-radius: 7px; }
+  .trade-body option:hover, .trade-body option:focus-visible { background: #343945; outline: 0; }
+  .trade-body option:checked { color: var(--gold); }
+  .trade-body option::checkmark { display: none; }
+}
+
+.trade-count { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--weak); font-size: 12.5px; }
+.trade-count span:first-child { flex: 1; color: var(--text); }
+.trade-results > .hint, .trade-empty { margin-top: 12px; }
+.trade-list { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.trade-list th { padding: 6px 10px; color: var(--weak); font-size: 12.5px; font-weight: 400; }
+.trade-list td { padding: 7px 10px; text-align: left; border-top: 1px solid var(--edge); white-space: nowrap; }
+.trade-list tbody tr:hover { background: #ffffff08; }
+.trade-list td:nth-child(3) { max-width: 170px; overflow: hidden; text-overflow: ellipsis; color: var(--weak); }
+.trade-list thead th:not(:last-child) { text-align: left; }
+.trade-list td:last-child { text-align: right; }
+.trade-price { display: flex; align-items: center; gap: 6px; }
+.trade-coin { width: 24px; height: 24px; object-fit: contain; }
+option .trade-coin, selectedcontent .trade-coin { width: 20px; height: 20px; }
+
+/* The trade site inside the app (tab "Trade") */
 .trade-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.trade-bar .hint { display: none; }
+.trade-address { flex: 1; min-width: 120px; }
 #trade:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
 #tradeHost { flex: 1; min-height: 0; background: #14161b; border-top: 1px solid #333; }
-
-.trade-address { flex: 1; min-width: 120px; }
-.trade-bar .hint { display: none; }
-.trade-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; margin: 10px 0; align-items: center; }
-.trade-options label { display: flex; align-items: center; gap: 8px; }
-.trade-options label { white-space: nowrap; }
-.trade-options input[type=number] { width: 76px; min-width: 0; }
-.trade-options label:last-child { grid-column: 1 / -1; }

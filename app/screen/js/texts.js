@@ -48,16 +48,18 @@ const SHORTCUTS = [
   ['Vida', 'maximum life'], ['Energy Shield', 'energy shield'], ['Mana', 'mana'], ['Resistências', 'resistance'], ['Armour', 'armour'], ['Evasion', 'evasion'],
 ];
 const PASSIVE_TYPES = { Normal: 'Passiva pequena', Socket: 'Espaço de joia' };
+// [engine text, pt-BR text, short title of the card]
 const WARNING_RULES = [
-  [/^You have (\d+) Weapon set (\d) passives? available$/, 'Passivas livres do conjunto de armas $2: $1.'],
-  [/^You do not meet the (\w+) requirement of your total \w+ support gems\.$/, 'Falta $1 para usar todos os suportes da build.'],
-  [/^Your unreserved Spirit is negative$/, 'A build reserva mais Spirit do que tem.'],
-  [/^You have too many passive points allocated$/, 'Há mais passivas alocadas do que o nível permite.'],
-  [/^You have too many ascendancy points allocated$/, 'Há mais pontos de ascendência alocados do que o permitido.'],
-  [/^You have too many gems in your (.+) socket group$/, 'Há gems demais no grupo $1.'],
+  [/^You have (\d+) Weapon set (\d) passives? available$/, 'Conjunto de armas $2: $1.', 'Passivas livres'],
+  [/^You do not meet the (\w+) requirement of your total \w+ support gems\.$/, 'Falta $1 para usar todos os suportes da build.', 'Suportes'],
+  [/^Your unreserved Spirit is negative$/, 'A build reserva mais Spirit do que tem.', 'Spirit'],
+  [/^You have too many passive points allocated$/, 'Há mais passivas alocadas do que o nível permite.', 'Passivas'],
+  [/^You have too many ascendancy points allocated$/, 'Há mais pontos de ascendência alocados do que o permitido.', 'Ascendência'],
+  [/^You have too many gems in your (.+) socket group$/, 'Há gems demais no grupo $1.', 'Grupo de skill'],
 ];
 const translateInfo = text => text.replace(/^(.+)'s Trigger: (.+)$/, 'Disparada por $1 com $2');
 const translateWarning = text => WARNING_RULES.reduce((result, [from, to]) => result.replace(from, to), text);
+const warningTitle = text => WARNING_RULES.find(([from]) => from.test(text))?.[2] ?? 'Aviso do motor';
 const slotName = text => SLOT_NAMES[text] ?? text.replace(/^Socket #(\d+)$/, 'Joia $1').replace(/^Flask (\d)$/, 'Frasco $1');
 
 // Texts of the tree screen. The code uses the key; the text the user reads is here.

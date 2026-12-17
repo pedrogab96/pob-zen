@@ -93,11 +93,18 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
         if ((string?)spec["rarity"] == "UNIQUE") query["name"] = (string)spec["name"]!;
         var kind = new JsonObject();
         if ((string?)spec["rarityOption"] is { } rarity and not "any") kind["rarity"] = new JsonObject { ["option"] = rarity };
+        if ((bool?)spec["useBase"] == false && (string?)spec["category"] is { } category) kind["category"] = new JsonObject { ["option"] = category };
         var level = new JsonObject();
         if (spec["levelMin"] is { } levelMin) level["min"] = levelMin.DeepClone();
         if (spec["levelMax"] is { } levelMax) level["max"] = levelMax.DeepClone();
         if (level.Count > 0) kind["ilvl"] = level;
-        if (kind.Count > 0) query["filters"] = new JsonObject { ["type_filters"] = new JsonObject { ["filters"] = kind } };
+        var sale = new JsonObject();
+        if ((string?)spec["listedOption"] is { } listed and not "any") sale["indexed"] = new JsonObject { ["option"] = listed };
+        if ((string?)spec["currencyOption"] is { } payIn and not "any") sale["price"] = new JsonObject { ["option"] = payIn };
+        var groups = new JsonObject();
+        if (kind.Count > 0) groups["type_filters"] = new JsonObject { ["filters"] = kind };
+        if (sale.Count > 0) groups["trade_filters"] = new JsonObject { ["filters"] = sale };
+        if (groups.Count > 0) query["filters"] = groups;
         if (filters.Count > 0) query["stats"] = new JsonArray(new JsonObject { ["type"] = "and", ["filters"] = filters });
         var body2 = new JsonObject { ["query"] = query, ["sort"] = new JsonObject { ["price"] = "asc" } };
 

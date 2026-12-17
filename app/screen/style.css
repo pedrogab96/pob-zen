@@ -155,11 +155,24 @@ textarea { flex: 1 0 190px; resize: vertical; font: 12px/1.5 Consolas, monospace
 #compare .compare-top { margin-bottom: 14px; }
 #compare .compare-top p { margin-bottom: 4px; }
 tr.changed { background: var(--raised); }
-#warnings { padding: 16px; }
-#warnings h3 { font-size: 16px; margin-bottom: 6px; }
-#warnings .list { margin-bottom: 20px; max-width: 760px; }
-#warnings .list li { padding: 7px 0; border-bottom: 1px solid var(--line); }
-.outside { margin-top: 10px; }
+#warnings { padding: 16px; max-width: 820px; }
+#warnings h3 { font-size: 16px; margin: 18px 0 8px; }
+#warnings h3:first-child { margin-top: 0; }
+#warnings .hint { font-size: 13px; margin: 0 0 10px; line-height: 1.5; }
+/* Each warning is a card: bold title, then the text on its own line */
+.warn-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.warn-item { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--raised); }
+.warn-title { font-size: 14px; font-weight: 600; }
+.warn-body { font-size: 14px; line-height: 1.5; color: var(--text); }
+.warn-names { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.warn-names li { font-size: 12.5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; }
+/* Engine lines that are not counted: grouped by item, one line per row */
+.outside { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; }
+.outside-origin { font-size: 14px; }
+.outside-lines { list-style: none; margin: 0; padding: 0; }
+.outside-lines li { font-size: 13.5px; line-height: 1.45; padding: 5px 0; border-top: 1px solid var(--line); }
+.outside-lines li:first-child { border-top: 0; }
+.outside-head { margin-bottom: 6px; }
 
 /* Passive tree: a canvas map, with the clicked node's card below */
 #tree { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 0; overflow: hidden; }
