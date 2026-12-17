@@ -444,5 +444,5 @@ const Items = (() => {
     startPaste(text);
   });
 
-  return { render, fromGame, showPrice };
+  return { render, fromGame, showPrice, paste: startPaste };
 })();

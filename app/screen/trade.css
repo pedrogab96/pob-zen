@@ -22,3 +22,10 @@
 .trade-list td:nth-child(3) { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 body.trade-page { display: block; overflow: auto; background: #14161b; }
 .trade-estimate { margin: 8px 0; padding: 8px 10px; border: 1px solid #655338; background: #1d1a14; font-size: 13px; line-height: 1.4; }
+
+.trade-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+#trade:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+#tradeHost { flex: 1; min-height: 0; background: #14161b; border-top: 1px solid #333; }
+
+.trade-address { flex: 1; min-width: 120px; }
+.trade-bar .hint { display: none; }

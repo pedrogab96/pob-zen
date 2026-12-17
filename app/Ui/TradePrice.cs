@@ -108,6 +108,9 @@ sealed class TradePrice(Action<JsonObject> post)
         var search = await Send(HttpMethod.Post, Trade + "search/poe2/" + Uri.EscapeDataString(league!), body2.ToJsonString());
         if (search == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
         var found = JsonNode.Parse(search)!;
+        var link = $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(league!)}/{(string)found["id"]!}";
+        if ((bool?)spec["linkOnly"] == true)
+            return new JsonObject { ["total"] = (int?)found["total"] ?? 0, ["league"] = league, ["listings"] = new JsonArray(), ["missing"] = missing, ["divine"] = new JsonArray(), ["link"] = link };
         var ids = found["result"]!.AsArray().Take(Shown).Select(x => (string)x!).ToList();
         var listings = new JsonArray();
         var divine = new JsonArray();
@@ -136,7 +139,7 @@ sealed class TradePrice(Action<JsonObject> post)
         {
             ["total"] = (int?)found["total"] ?? 0, ["league"] = league, ["listings"] = listings, ["missing"] = missing, ["divine"] = divine,
             ["exaltedPerDivine"] = worth != null && worth.TryGetValue("exalted", out var ex) && ex > 0 ? Math.Round(1 / ex, 1) : null,
-            ["link"] = $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(league!)}/{(string)found["id"]!}",
+            ["link"] = link,
         };
     }
 

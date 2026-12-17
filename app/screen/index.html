@@ -52,7 +52,8 @@
       <button role="tab" id="tabPassives" aria-controls="passives" aria-selected="false">Passivas</button>
       <button role="tab" id="tabTree" aria-controls="tree" aria-selected="false">Árvore</button>
       <button role="tab" id="tabNumbers" aria-controls="numbers" aria-selected="false">Todos os números</button>
-      <button role="tab" id="tabCompare" aria-controls="compare" aria-selected="false" hidden>Comparar</button>
+      <button role="tab" id="tabTrade" aria-controls="trade" aria-selected="false">Trade</button>
+      <button role="tab" id="tabCompare"aria-controls="compare" aria-selected="false" hidden>Comparar</button>
       <button role="tab" id="tabWarnings" aria-controls="warnings" aria-selected="false">Avisos <b id="warningCount"></b></button>
     </div>
     <div id="items" role="tabpanel" aria-labelledby="tabItems">
@@ -90,6 +91,15 @@
         <div id="treeHover" class="hover-card" role="tooltip" hidden></div>
       </div>
       <div id="treeDetail" class="detail" aria-live="polite"></div>
+    </div>
+    <div id="trade" role="tabpanel" aria-labelledby="tabTrade" hidden>
+      <div class="trade-bar">
+        <button id="tradeBack" title="Voltar">←</button><button id="tradeForward" title="Avançar">→</button><button id="tradeReload" title="Recarregar">⟳</button>
+        <button id="tradeZoomOut" title="Diminuir o zoom da página">−</button><button id="tradeZoomReset" title="Voltar ao zoom normal">100%</button><button id="tradeZoomIn" title="Aumentar o zoom da página">+</button>
+        <input id="tradeAddress" type="text" class="trade-address" placeholder="Cole aqui um link do site de trade e aperte Enter" aria-label="Endereço da página">
+        <span class="hint">Site de trade do jogo. Entre com sua conta se o site pedir. Em cada anúncio há o botão "Copiar para o app".</span>
+      </div>
+      <div id="tradeHost"></div>
     </div>
     <div id="numbers" role="tabpanel" aria-labelledby="tabNumbers" hidden></div>
     <div id="compare" role="tabpanel" aria-labelledby="tabCompare" hidden></div>
@@ -140,6 +150,7 @@
 <script src="js/views/changes.js"></script>
 <script src="js/views/compare.js"></script>
 <script src="js/views/trade.js"></script>
+<script src="js/views/trade-page.js"></script>
 <script src="js/views/items.js"></script>
 <script src="js/views/gem-icon.js"></script>
 <script src="js/views/gem-picker.js"></script>

@@ -22,7 +22,7 @@ const Trade = (() => {
   const number = value => value == null || Number.isNaN(value) ? undefined : value;
 
   // root: where it is drawn. onClose: what the close button does. drag: the title bar moves the window (over the game).
-  function create(root, { onClose, drag = false }) {
+  function create(root, { onClose, drag = false, onBrowser = null }) {
     let session = null;
 
     function open(item, effect = []) {
@@ -38,16 +38,18 @@ const Trade = (() => {
       draw();
     }
 
-    function search() {
+    // inBrowser: do not list here; open the same search in the app's own trade page.
+    function search(inBrowser = false) {
       const key = `${session.name}|${++session.serial}`;
-      Object.assign(session, { key, state: 'wait', answer: null });
+      Object.assign(session, { key, state: 'wait', answer: null, inBrowser });
       const filters = session.rows.filter(r => r.on).map(r => ({ text: r.text, min: number(r.min), max: number(r.max) }));
-      Host.send('tradeSearch', { key, name: session.name, baseName: session.item.baseName, rarity: session.item.rarity, filters });
+      Host.send('tradeSearch', { key, name: session.name, baseName: session.item.baseName, rarity: session.item.rarity, filters, linkOnly: inBrowser });
       draw();
     }
 
     function arrived(answer) {
       if (!session || answer.key !== session.key) return;
+      if (session.inBrowser && !answer.error && onBrowser) { onBrowser(answer.link, answer.missing); return; }
       Object.assign(session, { state: 'done', answer });
       draw();
     }
@@ -107,7 +109,8 @@ const Trade = (() => {
             h('div', { class: 'trade-modes' },
               h('label', {}, h('input', { type: 'radio', name: 'trade-mode', checked: !session.broad, onchange: () => setBroad(false) }), ' Preço rápido'),
               h('label', {}, h('input', { type: 'radio', name: 'trade-mode', checked: session.broad, onchange: () => setBroad(true) }), ' Amplo (-10%)')),
-            h('button', { class: 'strong trade-go', disabled: session.state === 'wait', onclick: search }, 'Pesquisar')),
+            h('button', { class: 'strong trade-go', disabled: session.state === 'wait', onclick: () => search() }, 'Pesquisar'),
+            onBrowser && h('button', { class: 'trade-go', disabled: session.state === 'wait', title: 'Abre esta busca na página de trade dentro do app, para você mudar os filtros lá.', onclick: () => search(true) }, 'Abrir no navegador')),
           h('section', { 'aria-label': 'Anúncios', class: 'trade-results' }, listings())));
     }
 
@@ -118,7 +121,7 @@ const Trade = (() => {
 
   // The dialog inside the app, if this page has one
   const dialog = byId('tradeSearch');
-  const inApp = dialog && create(dialog, { onClose: () => dialog.close() });
+  const inApp = dialog && create(dialog, { onClose: () => dialog.close(), onBrowser: (url, missing) => { dialog.close(); TradePage.show(url, missing); } });
   dialog?.addEventListener('close', () => dialog.replaceChildren());
 
   return {

@@ -2,7 +2,7 @@
 // Screen composition: connects the app to the engine, the build actions and the views, and handles the tabs and buttons.
 const App = (() => {
   const byId = Dom.byId;
-  const TABS = ['Items', 'Gems', 'Passives', 'Tree', 'Numbers', 'Compare', 'Warnings'];
+  const TABS = ['Items', 'Gems', 'Passives', 'Tree', 'Trade', 'Numbers', 'Compare', 'Warnings'];
 
   // Draws the whole current build (called after every engine reply).
   function render() {
@@ -44,6 +44,7 @@ const App = (() => {
     }
     if (tab === 'Passives') { Build.searchPassives(); byId('search').focus(); }
     Compare.showTree(tab === 'Compare');
+    TradePage.visible(tab === 'Trade');
     if (tab === 'Tree' || tab === 'Compare') { Tree.appear(); loadTree(); }
   }
 
@@ -70,6 +71,7 @@ const App = (() => {
     Host.on('gameItem', m => Items.fromGame(m.text, m.store));
     Host.on('price', m => Items.showPrice(m));
     Host.on('tradeResult', m => Trade.arrived(m));
+    Host.on('tradeItemText', m => { showTab('Items'); Items.paste(m.text); });
     Host.on('error', m => Dom.notice(m.text, true));
     wireButtons();
     ImportCode.init();

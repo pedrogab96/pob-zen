@@ -28,6 +28,7 @@ sealed class MainWindow : Form
     GameHotkey? gameHotkey;
     readonly ItemOverlay overlay = new();
     readonly TradeOverlay tradeOverlay;
+    readonly TradeBrowser tradeBrowser;
 
     public MainWindow(IEngine engine, BuildFiles files, string? initialFile)
     {
@@ -39,6 +40,10 @@ sealed class MainWindow : Form
         engineUpdate = new EngineUpdate(PostToScreen);
         tradePrice = new TradePrice(message => { PostToScreen(message); tradeOverlay!.Post(message); });
         tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()));
+        tradeBrowser = new TradeBrowser(this, DataFolder,
+            text => PostToScreen(new JsonObject { ["type"] = "tradeItemText", ["text"] = text }), ReportError,
+            percent => PostToScreen(new JsonObject { ["type"] = "tradeZoom", ["percent"] = percent }),
+            address => PostToScreen(new JsonObject { ["type"] = "tradeAddress", ["url"] = address }));
         poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
 
         Text = AppInfo.Title;
@@ -56,7 +61,7 @@ sealed class MainWindow : Form
         Load += async (_, _) => await Prepare();
         HandleCreated += (_, _) => gameHotkey ??= new GameHotkey(Handle);
         FormClosing += (_, e) => e.Cancel = !CanDiscardChanges("Fechar mesmo assim?");
-        FormClosed += (_, _) => { engine.Stop(); engineUpdate.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); tradeOverlay.Dispose(); };
+        FormClosed += (_, _) => { engine.Stop(); engineUpdate.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); tradeOverlay.Dispose(); tradeBrowser.Dispose(); };
     }
 
     protected override void WndProc(ref Message m)
@@ -132,6 +137,15 @@ sealed class MainWindow : Form
         router.On("tradeOverlay", m => BeginInvoke(new Action(() => { overlay.Hide(); tradeOverlay.ShowItem(m["item"]!, m["lines"]!.AsArray().Select(x => (string)x!)); })));
         router.On("price", m => _ = tradePrice.LookupAsync((string)m["name"]!, (string)m["baseName"]!));
         router.On("tradeSearch", m => _ = tradePrice.SearchAsync(m.AsObject()));
+        router.On("tradeBounds", m => BeginInvoke(new Action(() =>
+        {
+            if (!(bool)m["visible"]!) { tradeBrowser.Hide(); return; }
+            tradeBrowser.Show(new Rectangle((int)m["x"]!, (int)m["y"]!, (int)m["w"]!, (int)m["h"]!), (string?)m["url"]);
+        })));
+        router.On("tradeNav", m => BeginInvoke(new Action(() =>
+        {
+            if ((string?)m["url"] is { } url) tradeBrowser.Navigate(url); else tradeBrowser.Go((string)m["action"]!);
+        })));
         router.On("engineInfo", _ => PostToScreen(engineUpdate.Info()));
         router.On("engineLatest", m => _ = engineUpdate.LatestAsync());
         router.On("engineTest", m => engineUpdate.Run((string?)m["version"] ?? "", (bool?)m["use"] ?? false));
