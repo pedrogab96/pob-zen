@@ -1,7 +1,7 @@
 // Splits the 27 MB table of gem effects into one small file per gem, with only what the screen shows. The screen loads one when it is needed.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 const at = path => new URL(path, import.meta.url);
-const all = JSON.parse(readFileSync(at('../../screen/catalog/gem_scaling.json'), 'utf8')), out = at('../public/gemas/');
+const all = JSON.parse(readFileSync(at('../../screen/catalog/gem_scaling.json'), 'utf8')), out = at('../public/gems/');
 const lines = list => (list ?? []).flatMap(s => s.text.split('\n'));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 for (const [key, gem] of Object.entries(all)) {

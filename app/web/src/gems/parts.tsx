@@ -33,7 +33,7 @@ const effects = new Map<string, Promise<Levels>>();
 function readEffect(key: string) {
   let reading = effects.get(key);
   if (!reading) {
-    reading = fetch(`${import.meta.env.BASE_URL}gemas/${key}.json`).then(r => { if (!r.ok) throw new Error('sem efeito'); return r.json() as Promise<Levels>; });
+    reading = fetch(`${import.meta.env.BASE_URL}gems/${key}.json`).then(r => { if (!r.ok) throw new Error('sem efeito'); return r.json() as Promise<Levels>; });
     reading.catch(() => effects.delete(key));
     effects.set(key, reading);
   }
