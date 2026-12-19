@@ -44,7 +44,7 @@ it('level and quality accept only whole numbers inside the limits', () => {
 });
 it('says who grants a skill without codes', () => expect(['Item:6:Wrath Pole, Staff', 'Tree:8415', 'Default Attack', undefined].map(source => sourceName({ source }).text)).toEqual(['Wrath Pole, Staff', 'uma passiva da árvore', 'sua arma, como ataque básico', 'um item ou passiva']));
 it('writes the requirements', () => { expect(needsText({ level: 10, intelligence: 30, strength: 0 })).toBe('nível 10 · 30 Intelligence'); expect(needsText(null)).toBe(''); });
-it('names in Portuguese the skills that only items grant, when the game table has them', () => {
-  const granted = pt.stats.find(([p, en]) => /^Grants Skill: Level # /.test(en) && /^Concede Habilidade: (.+) nível #$/.test(p) && !Object.values(pt.gems).includes(en.slice(22)));
-  expect(names.gem(granted[1].match(/# (.+)$/)[1])).toEqual({ text: granted[0].match(/: (.+) nível #$/)[1], en: false });
+it('keeps item, unique and gem names in English', () => {
+  expect(names.gem('Frost Bomb')).toEqual({ text: 'Frost Bomb', en: true });
+  expect(names.base('Vaal Cuirass')).toEqual({ text: 'Vaal Cuirass', en: true });
 });
