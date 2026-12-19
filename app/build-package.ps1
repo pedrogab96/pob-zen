@@ -14,10 +14,11 @@ try {
 } finally { Pop-Location }
 # "dotnet publish" only adds files: clear the old screen first, or files removed from the source would stay in the package.
 Remove-Item (Join-Path $dist 'screen'), (Join-Path $dist 'bridge') -Recurse -Force -ErrorAction SilentlyContinue
-dotnet publish (Join-Path $PSScriptRoot 'Oficina.csproj') -c Release --self-contained false -o $dist -v quiet
+$sc = if ($Release) { @('--self-contained', 'true', '-r', 'win-x64') } else { @('--self-contained', 'false') }
+dotnet publish (Join-Path $PSScriptRoot 'Oficina.csproj') -c Release @sc -o $dist -v quiet
 if ($LASTEXITCODE) { throw 'The build failed.' }
 foreach ($p in @(@('src', 'src'), @('runtime\lua', 'runtime\lua'))) {
-    robocopy (Join-Path $source $p[0]) (Join-Path $dist "engine\$($p[1])") /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy (Join-Path $source $p[0]) (Join-Path $dist "engine\$($p[1])") /MIR /XF *.dds.zst *.png *.webp *.jpg /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw 'Could not copy the engine.' }
 }
 Copy-Item (Join-Path $source 'runtime\*.dll') (Join-Path $dist 'engine\runtime')
