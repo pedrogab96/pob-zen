@@ -9,7 +9,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // exe may be a window that is already open ({ child }): then only another page of the same app is attached (match = part of its address).
 export async function openWindow(exe, args = [], port = 9333, match = 'index.html') {
   const started = performance.now();
-  const attached = typeof exe !== 'string', child = attached ? exe.child : spawn(exe, args, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}${process.env.EXTRA_ARGS ? " " + process.env.EXTRA_ARGS : ""}`, WEBVIEW2_USER_DATA_FOLDER: process.env.OFICINA_PROFILE ?? mkdtempSync(join(tmpdir(), 'pobzen-')) } });
+  const attached = typeof exe !== 'string', child = attached ? exe.child : spawn(exe, args, { env: { ...process.env, OFICINA_NO_RESTORE: process.env.OFICINA_RESTORE ? "" : "1", WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}${process.env.EXTRA_ARGS ? " " + process.env.EXTRA_ARGS : ""}`, WEBVIEW2_USER_DATA_FOLDER: process.env.OFICINA_PROFILE ?? mkdtempSync(join(tmpdir(), 'pobzen-')) } });
   let page;
   for (let i = 0; !page && i < 300; i++) { await sleep(50); page = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(t => t.type === 'page' && t.url.includes(match)), () => null); }
   if (!page) { child.kill(); throw new Error('a janela não abriu'); }

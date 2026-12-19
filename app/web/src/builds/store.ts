@@ -64,6 +64,7 @@ async function openFile(file: { xml: string; name: string; path?: string | null 
     const r = await engine.ask('open', { xml: file.xml, name: file.name });
     if (turn !== opening) return;
     show(r, { phase: 'ready', opened: turn, previous: null, other: null, lost: { gems: r.lostGems, passives: r.lostPassives }, history: [], lastChange: '', savedXml: r.xml, filePath: file.path || '' });
+    if (!file.path) host.send('rememberBuild', { name: file.name, xml: file.xml }); // no file yet (code or game import): keep a copy so the next start reopens it
   } catch (error) {
     if (turn !== opening) return;
     const text = message(error);

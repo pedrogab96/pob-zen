@@ -101,8 +101,11 @@ sealed class MainWindow : Form
         router.On("screenReady", _ =>
         {
             engine.Start();
-            if (initialFile != null) OpenBuild(initialFile);
+            if (initialFile != null) OpenBuild(initialFile, remember: false);
+            else if (LastBuildPath() is { } last) OpenBuild(last, remember: false); // reopens the build of the last session, if its file is still there
+            else if (LastSnapshot() is { } snap) PostToScreen(new JsonObject { ["type"] = "file", ["path"] = "", ["name"] = snap.Name, ["xml"] = snap.Xml, ["compare"] = false }); // a build imported by code or from the game
         });
+        router.On("rememberBuild", m => RememberSnapshot((string)m["name"]!, (string)m["xml"]!));
         router.On("engine", m => engine.Send(m["data"]!.ToJsonString()));
         router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });
         router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
@@ -162,12 +165,13 @@ sealed class MainWindow : Form
         if (path != null) OpenBuild(path, compare);
     }
 
-    void OpenBuild(string path, bool compare = false)
+    void OpenBuild(string path, bool compare = false, bool remember = true)
     {
         try
         {
             path = Path.GetFullPath(path);
             var xml = BuildFiles.ReadText(path);
+            if (!compare && remember) RememberBuild(path);
             PostToScreen(new JsonObject
             {
                 ["type"] = "file", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml, ["compare"] = compare,
@@ -177,6 +181,39 @@ sealed class MainWindow : Form
         {
             ReportError("Não consegui ler o arquivo. " + e.Message);
         }
+    }
+
+    static string LastBuildFile => Path.Combine(DataFolder, "last-build.txt");
+
+    static void RememberBuild(string path)
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return;
+        try { Directory.CreateDirectory(DataFolder); File.WriteAllText(LastBuildFile, path); File.Delete(SnapshotFile); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // not remembering is harmless
+    }
+
+    static string SnapshotFile => Path.Combine(DataFolder, "last-build.xml");
+
+    /// <summary>A build that has no file yet (code, game import) is kept as a copy so the next start can reopen it; it replaces the remembered file.</summary>
+    static void RememberSnapshot(string name, string xml)
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return;
+        try { Directory.CreateDirectory(DataFolder); File.WriteAllText(SnapshotFile, xml); File.WriteAllText(SnapshotFile + ".name", name); File.Delete(LastBuildFile); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static (string Name, string Xml)? LastSnapshot()
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return null;
+        try { return File.Exists(SnapshotFile) ? (File.Exists(SnapshotFile + ".name") ? File.ReadAllText(SnapshotFile + ".name") : "Build importada", File.ReadAllText(SnapshotFile)) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    static string? LastBuildPath()
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return null; // the tests start with no build
+        try { return File.Exists(LastBuildFile) && File.ReadAllText(LastBuildFile).Trim() is { Length: > 0 } p && File.Exists(p) ? p : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>"Salvar" writes to the file the build came from (<paramref name="path"/>); with no file, or for "Salvar como", the person chooses one.</summary>
@@ -191,6 +228,7 @@ sealed class MainWindow : Form
         try
         {
             BuildFiles.WriteText(path, xml);
+            RememberBuild(path);
             PostToScreen(new JsonObject { ["type"] = "saved", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

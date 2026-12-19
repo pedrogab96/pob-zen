@@ -130,7 +130,7 @@ export interface HostMessages {
   overlay: { title: string; lines: string[] }; tradeOverlay: { item: Item; lines: string[] };
   overlayReady: object; overlayClose: object; overlayDrag: object;
   screenReady: object; engine: { data: object }; restartEngine: object; pending: { value: boolean };
-  open: { compare?: boolean }; save: { name: string; xml: string; path: string; ask: boolean };
+  open: { compare?: boolean }; rememberBuild: { name: string; xml: string }; save: { name: string; xml: string; path: string; ask: boolean };
   poeSession: object; poeCharacters: { askAgain?: boolean }; poeCharacter: { name: string }; poeUpdate: { hash: string }; poeSignOut: object;
   tradeEffects: { items: TradeEffect[] }; tradeRefresh: object;
   tradeSearch: object; tradeBounds: { visible: boolean; x: number; y: number; w: number; h: number; url: string | null }; tradeNav: { action?: string; url?: string };
