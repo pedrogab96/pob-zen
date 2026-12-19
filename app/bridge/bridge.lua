@@ -140,16 +140,184 @@ end
 
 local itemLineGroups = { "enchantModLines", "runeModLines", "classRequirementModLines", "implicitModLines", "explicitModLines" }
 
+-- A modifier text with every number, or "(low-high)" range, replaced by "#", and the limits of each one.
+local function affixShape(line)
+	local spans, shape = {}, {}
+	local at = 1
+	while at <= #line do
+		local from, to, low, high = line:find("%((%-?[%d%.]+)%-(%-?[%d%.]+)%)", at)
+		local nFrom, nTo = line:find("%d+%.?%d*", at)
+		if from and (not nFrom or from <= nFrom) then
+			spans[#spans + 1] = { tonumber(low), tonumber(high) }
+		elseif nFrom then
+			from, to = nFrom, nTo
+			spans[#spans + 1] = { tonumber(line:sub(from, to)), tonumber(line:sub(from, to)) }
+		else
+			break
+		end
+		shape[#shape + 1] = line:sub(at, from - 1) .. "#"
+		at = to + 1
+	end
+	shape[#shape + 1] = line:sub(at)
+	return table.concat(shape), spans
+end
+
+-- Affixes of one kind of item, by the shape of their first line. The list never changes, so it is read only once.
+local affixIndexes = setmetatable({}, { __mode = "k" })
+local function affixIndex(affixes)
+	local index = affixIndexes[affixes]
+	if index then return index end
+	index = {}
+	for id, mod in pairs(affixes) do
+		if (mod.type == "Prefix" or mod.type == "Suffix") and mod[1] then
+			local entry = { id = id, mod = mod, lines = {} }
+			for i, line in ipairs(mod) do
+				local shape, spans = affixShape(line)
+				entry.lines[i] = { shape = shape, spans = spans }
+			end
+			for _, line in ipairs(entry.lines) do
+				index[line.shape] = index[line.shape] or {}
+				table.insert(index[line.shape], entry)
+			end
+		end
+	end
+	affixIndexes[affixes] = index
+	return index
+end
+
+-- Which affix and tier gave each explicit line of a magic or rare item. The item text does not say it, so the whole item is solved at once:
+-- every set of affixes of this base that explains all the lines (each affix with all of its lines, at most three prefixes and three suffixes,
+-- one per group) is a solution. A line is answered when every solution gives it the same affix; "unsure" marks a line that has more than one.
+local function lineAffixes(item)
+	local r = {}
+	if not item.affixes or item.rarity ~= "MAGIC" and item.rarity ~= "RARE" then return r end
+	local index = affixIndex(item.affixes)
+	local lines = {}
+	for i, m in ipairs(item.explicitModLines) do
+		local shape, spans = affixShape(StripEscapes(itemLib.applyRange(m.line, m.range or 1, 1)))
+		lines[i] = { m = m, shape = shape, spans = spans }
+	end
+	local function fits(own, el)
+		if own.shape ~= el.shape or #own.spans ~= #el.spans then return false end
+		for i, span in ipairs(el.spans) do
+			local v = own.spans[i][1]
+			if v < math.min(span[1], span[2]) or v > math.max(span[1], span[2]) then return false end
+		end
+		return true
+	end
+	-- Every way an affix can explain lines of the item: { entry, covers = { [line] = affix line } }.
+	local options, byLine, seen = {}, {}, {}
+	for i in ipairs(lines) do byLine[i] = {} end
+	for i, own in ipairs(lines) do
+		for _, entry in ipairs(index[own.shape] or {}) do
+			if not seen[entry] then
+				seen[entry] = true
+				if item:GetModSpawnWeight(entry.mod) > 0 then
+					local function assign(k, used, covers)
+						if k > #entry.lines then
+							local option = { entry = entry, covers = covers }
+							for line in pairs(covers) do table.insert(byLine[line], option) end
+							options[#options + 1] = option
+							return
+						end
+						for j, other in ipairs(lines) do
+							if not used[j] and fits(other, entry.lines[k]) then
+								local nextUsed = setmetatable({ [j] = true }, { __index = used })
+								local flat = {}
+								for line, el in pairs(covers) do flat[line] = el end
+								flat[j] = k
+								assign(k + 1, nextUsed, flat)
+							end
+						end
+					end
+					assign(1, {}, {})
+				end
+			end
+		end
+	end
+	local needed, solutions, count = {}, {}, 0
+	for i = 1, #lines do needed[i] = #byLine[i] > 0 end
+	local limit = item.rarity == "RARE" and 3 or 1
+	local function search(covered, chosen, groups, prefixes, suffixes, capped)
+		if count >= 500 then return end
+		local first
+		for i = 1, #lines do if needed[i] and not covered[i] then first = i break end end
+		if not first then
+			count = count + 1
+			local copy = {}
+			for line, option in pairs(chosen) do copy[line] = option end
+			solutions[count] = copy
+			return
+		end
+		for _, option in ipairs(byLine[first]) do
+			local mod, ok = option.entry.mod, not groups[option.entry.mod.group or option.entry.id]
+			for line in pairs(option.covers) do if covered[line] then ok = false end end
+			local p, s = prefixes + (mod.type == "Prefix" and 1 or 0), suffixes + (mod.type == "Suffix" and 1 or 0)
+			if ok and (not capped or p <= limit and s <= limit) then
+				for line in pairs(option.covers) do covered[line] = true; chosen[line] = option end
+				groups[mod.group or option.entry.id] = true
+				search(covered, chosen, groups, p, s, capped)
+				groups[mod.group or option.entry.id] = nil
+				for line in pairs(option.covers) do covered[line] = nil; chosen[line] = nil end
+			end
+		end
+	end
+	search({}, {}, {}, 0, 0, true)
+	for i, own in ipairs(lines) do
+		local found, sure = nil, count > 0 and needed[i]
+		if sure then
+			for _, solution in ipairs(solutions) do
+				local option = solution[i]
+				if found and (option.entry ~= found.entry or option.covers[i] ~= found.covers[i]) then sure = false break end
+				found = option
+			end
+		end
+		if not needed[i] or not sure then
+			if #(index[own.shape] or {}) > 0 then r[own.m] = { unsure = true } end
+		elseif found then
+			local entry, mod, tier, tiers = found.entry, found.entry.mod, 1, 0
+			for _, other in ipairs(index[own.shape]) do
+				if other.mod.group == mod.group and other.mod.type == mod.type and #other.lines == #entry.lines and item:GetModSpawnWeight(other.mod) > 0 then
+					tiers = tiers + 1
+					if (other.mod.level or 0) > (mod.level or 0) then tier = tier + 1 end
+				end
+			end
+			local parts = {}
+			for _, s in ipairs(entry.lines[found.covers[i]].spans) do if s[1] ~= s[2] then parts[#parts + 1] = s[1] .. "\226\128\147" .. s[2] end end
+			r[own.m] = { id = entry.id, type = mod.type, name = mod.affix, tier = tier, tiers = tiers, level = mod.level, span = parts[1] and table.concat(parts, ", ") or nil }
+		end
+	end
+	return r
+end
+
 -- Lines of an item. "outside" marks a line the engine does not count.
 local function itemLines(item)
-	local lines = array()
+	local lines, affixes = array(), lineAffixes(item)
 	for _, group in ipairs(itemLineGroups) do
 		for _, m in ipairs(item[group] or {}) do
 			local t = item:CheckModLineVariant(m) and itemLib.formatModLine(m, false, true)
-			if t then lines[#lines + 1] = { text = StripEscapes(t), outside = m.extra ~= nil or nil, rune = group == "runeModLines" or nil } end
+			if t then lines[#lines + 1] = { text = StripEscapes(t), outside = m.extra ~= nil or nil, rune = group == "runeModLines" or nil,
+				kind = group:gsub("ModLines$", ""), affix = affixes[m] } end
 		end
 	end
 	return lines
+end
+
+-- What the item asks for, and the facts written on it.
+local function itemFacts(item, r)
+	local q = item.requirements or {}
+	r.itemLevel, r.quality, r.corrupted = item.itemLevel, item.base and item.base.quality and item.quality or nil, item.corrupted or nil
+	r.requires = { level = q.level, str = q.strMod or q.str, dex = q.dexMod or q.dex, int = q.intMod or q.int }
+	-- the weapon figures the Items tab shows on the item (nil for what is not a weapon)
+	local w = item.base and item.base.weapon and (item.weaponData and (item.weaponData[1] or item.weaponData[2]))
+	r.weapon = w and { dps = w.TotalDPS, physical = w.PhysicalDPS, elemental = w.ElementalDPS, chaos = w.ChaosDPS, crit = w.CritChance, rate = w.AttackRate } or nil
+	return r
+end
+
+-- The total Energy Shield written on the item, with its quality and affixes. nil when it has none.
+local function itemShield(item)
+	local value = item.armourData and item.armourData.EnergyShield
+	return value and value > 0 and value or nil
 end
 
 -- Rune sockets of an item, in order: the rune name ("None" for an empty socket) and the lines that rune gives, the same ones
@@ -186,7 +354,7 @@ local function itemSlots()
 			table.sort(options, function(a, b) return a.name < b.name end)
 			-- arm and leg slots only matter to someone who already has the piece
 			if item or options[1] or not s.slotName:match("^Arm ") and not s.slotName:match("^Leg ") then r[#r + 1] = { slot = s.slotName, label = StripEscapes(s.label or s.slotName), weaponSet = s.weaponSet, jewel = s.nodeId ~= nil or s.slotName:match("Socket") ~= nil, options = options,
-				item = item and { id = item.id, name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), sockets = itemSockets(item), text = item:BuildRaw() } or nil } end
+				item = item and itemFacts(item, { id = item.id, name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), energyShield = itemShield(item), sockets = itemSockets(item), text = item:BuildRaw() }) or nil } end
 		end
 	end
 	return r
@@ -480,8 +648,18 @@ end
 
 function commands.item_preview(p)
 	local item, slots, slot, raisable = pastedItem(p)
-	local r = { raisable = raisable, item = { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), sockets = itemSockets(item) }, slots = slots, slot = slot }
+	local r = { raisable = raisable, item = itemFacts(item, { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), energyShield = itemShield(item), sockets = itemSockets(item) }), slots = slots, slot = slot }
 	return slot and compareItem(r, item, slot) or r
+end
+
+-- Only reads an item (affixes, tiers, weapon figures), with no build open: for the price window over the game.
+-- The engine needs some build to read items, so an empty one is started when none was opened yet. It is never shown or saved.
+function commands.item_look(p)
+	if not lastXml and not (build and build.itemsTab) then newBuild() end
+	local item = readItem(p.text)
+	normaliseQuality(item, false)
+	item:BuildModList()
+	return { item = itemFacts(item, { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), energyShield = itemShield(item), sockets = itemSockets(item) }), slots = array() }
 end
 
 function commands.item_paste(p)
@@ -542,6 +720,11 @@ local function editItem(item, op)
 	if op.quality ~= nil then
 		if not item.base.quality then error("Este item não tem qualidade.", 0) end
 		item.quality = whole(op.quality, 0, 99, "A qualidade vai de 0 a 99.") -- same limit as PoB's box
+	elseif op.itemLevel ~= nil then
+		item.itemLevel = whole(op.itemLevel, 1, 100, "O nível do item vai de 1 a 100.")
+	elseif op.line ~= nil then -- puts back a line taken out in this same edit
+		if type(op.line) ~= "string" or op.line:find("[\r\n{}]") then error("Modificador inválido.", 0) end
+		table.insert(item.explicitModLines, op.at and whole(op.at, 1, #item.explicitModLines + 1, "Modificador inválido.") or #item.explicitModLines + 1, { line = op.line })
 	elseif op.sockets ~= nil then
 		item.itemSocketCount = whole(op.sockets, 0, 6, "Os encaixes de runa vão de 0 a 6.")
 		item:UpdateRunes()
@@ -559,9 +742,12 @@ local function editItem(item, op)
 	elseif op.add then
 		local mod = item.affixes[op.add]
 		if not (mod and AFFIX_TYPES[mod.type] and item:GetModSpawnWeight(mod) > 0) then error("Este modificador não serve neste item.", 0) end
-		for _, line in ipairs(mod) do
+		-- max = enters with its highest value; at = position in the list, to replace a modifier without moving the others
+		for k, line in ipairs(mod) do
 			local node = line:match("^Allocates (%d+)") and build.spec.nodes[tonumber(line:match("%d+"))]
-			table.insert(item.explicitModLines, { line = node and "Allocates " .. node.name or line, modTags = mod.modTags, [mod.type] = true })
+			if op.max then line = itemLib.applyRange(line, 1, 1) end
+			local place = op.at and whole(op.at, 1, #item.explicitModLines + 1, "Modificador inválido.") + k - 1 or #item.explicitModLines + 1
+			table.insert(item.explicitModLines, place, { line = node and "Allocates " .. node.name or line, modTags = mod.modTags, [mod.type] = true })
 		end
 	elseif op.values then
 		-- the numbers of a line with no range, in the order they appear
@@ -588,10 +774,11 @@ function commands.item_edit(p)
 	local tab = build.itemsTab
 	local item = readItem(p.text)
 	itemSlot(p.slot)
-	editItem(item, p.op or {})
+	for _, op in ipairs(p.ops or { p.op or {} }) do editItem(item, op) end
 	if not tab:IsItemValidForSlot(item, p.slot) then error("Este item não cabe em " .. p.slot .. ".", 0) end
 	local magic = item.rarity == "MAGIC" or item.rarity == "RARE"
-	local r = { text = item:BuildRaw(), item = { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item) }, lines = array() }
+	local r = { text = item:BuildRaw(), item = itemFacts(item, { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), energyShield = itemShield(item), sockets = itemSockets(item) }), lines = array() }
+	local affixes = lineAffixes(item)
 	local ranged = {}
 	for n, m in ipairs(item.rangeLineList) do ranged[m] = n end
 	for _, group in ipairs(itemLineGroups) do
@@ -602,6 +789,7 @@ function commands.item_edit(p)
 				r.lines[#r.lines + 1] = { text = text, outside = m.extra ~= nil or nil, kind = kind,
 					range = n and { n = n, value = m.range, span = rangeSpan(m) } or nil,
 					values = not n and EDITABLE_LINES[kind] and text == StripEscapes(m.line) and text:find(NUMBER) and { group = kind, i = i } or nil,
+					affix = affixes[m],
 					remove = magic and group == "explicitModLines" and i or nil }
 			end
 		end
@@ -624,11 +812,11 @@ function commands.item_edit(p)
 		end
 	end
 	-- the list for "Add modifier..." only goes with the first request: it does not change while editing
-	if magic and not p.op then
+	if magic and not p.op and not p.ops then
 		local mods = {}
 		for id, mod in pairs(item.affixes) do
 			if AFFIX_TYPES[mod.type] and item:GetModSpawnWeight(mod) > 0 then
-				mods[#mods + 1] = { id = id, type = mod.type, name = mod.affix, text = table.concat(mod, " / "), level = mod.level or 0, order = mod.statOrder or {} }
+				mods[#mods + 1] = { id = id, type = mod.type, name = mod.affix, text = table.concat(mod, " / "), level = mod.level or 0, group = mod.group, order = mod.statOrder or {} }
 			end
 		end
 		table.sort(mods, function(a, b)
@@ -639,9 +827,52 @@ function commands.item_edit(p)
 			return a.level > b.level
 		end)
 		r.mods = array()
-		for _, m in ipairs(mods) do r.mods[#r.mods + 1] = { id = m.id, type = m.type, name = m.name, text = m.text, level = m.level } end
+		for _, m in ipairs(mods) do r.mods[#r.mods + 1] = { id = m.id, type = m.type, name = m.name, text = m.text, level = m.level, group = m.group } end
 	end
 	return compareItem(r, item, p.slot)
+end
+
+-- The bases that can be made from nothing for a slot (the engine's own lists, filtered by what the slot accepts), best level first.
+-- Charms and flasks are left out for now: they have no rare version.
+function commands.item_bases(p)
+	local tab = build.itemsTab
+	local s = itemSlot(p.slot)
+	local r = array()
+	for _, type in ipairs(build.data.itemBaseTypeList) do
+		for _, entry in ipairs(build.data.itemBaseLists[type]) do
+			local base = entry.base
+			if not base.flask and base.type ~= "Charm" and base.subType ~= "Charm" and base.type ~= "Transcendent Limb" then
+				local probe = { type = base.type, base = base, baseName = entry.name, rarity = "RARE", name = entry.name }
+				if tab:IsItemValidForSlot(probe, s.slotName) then
+					r[#r + 1] = { name = entry.name, label = entry.label, id = entry.id, type = type, level = base.req and base.req.level or 1 }
+				end
+			end
+		end
+	end
+	return { bases = r }
+end
+
+-- The text of a new item of a base from item_bases: the base's own modifiers come with it, nothing else. The screen edits it with item_edit.
+function commands.item_new(p)
+	local s = itemSlot(p.slot)
+	local entry
+	for _, list in pairs(build.data.itemBaseLists) do
+		for _, e in ipairs(list) do if e.id == p.id then entry = e end end
+	end
+	if not entry then error("Base desconhecida.", 0) end
+	if not build.itemsTab:IsItemValidForSlot({ type = entry.base.type, base = entry.base, baseName = entry.name, rarity = "RARE", name = entry.name }, s.slotName) then
+		error("Esta base não cabe em " .. p.slot .. ".", 0)
+	end
+	local rarity = ({ NORMAL = true, MAGIC = true, RARE = true })[p.rarity] and p.rarity or "RARE"
+	local lines = { "Rarity: " .. rarity }
+	if rarity == "RARE" then lines[#lines + 1] = "Item novo" end
+	lines[#lines + 1] = entry.name
+	lines[#lines + 1] = "Base Type Id: " .. entry.id
+	local implicit = {}
+	for line in (entry.base.implicit or ""):gmatch("[^\n]+") do implicit[#implicit + 1] = line end
+	lines[#lines + 1] = "Implicits: " .. #implicit
+	for _, line in ipairs(implicit) do lines[#lines + 1] = line end
+	return { text = table.concat(lines, "\n") }
 end
 
 function commands.item_swap(p)
@@ -653,6 +884,44 @@ function commands.item_swap(p)
 	tab:PopulateSlots()
 	recalculate()
 	return state()
+end
+
+-- The numbers of the build with another item of the list in the slot (id 0 = empty). It really makes the swap, so whatever the swap drags
+-- along (a two-handed weapon empties the other hand) is counted and listed in "leaves"; then every slot goes back to what it had.
+function commands.item_swap_preview(p)
+	local tab, s = build.itemsTab, itemSlot(p.slot)
+	local item = tab.items[p.id]
+	if p.id ~= 0 and not (item and tab:IsItemValidForSlot(item, s.slotName)) then error("Este item não cabe em " .. p.slot .. ".", 0) end
+	local r = { slot = p.slot, before = array(), after = array(), leaves = array() }
+	local function read(list)
+		local env = build.calcsTab.mainEnv
+		collectNumbers(list, build.displayStats, { output = build.calcsTab.mainOutput, mainSkill = env.player.mainSkill }, "")
+		r.minion = r.minion or env.minion ~= nil or nil
+		return damageNumber(build.calcsTab.mainOutput)
+	end
+	local worn, xml = {}, build:SaveDB("copia")
+	for _, slot in ipairs(tab.orderedSlots) do worn[slot] = slot.selItemId end
+	local before = read(r.before)
+	local ok, after = pcall(function()
+		s:SetSelItemId(p.id)
+		tab:PopulateSlots()
+		recalculate()
+		return read(r.after)
+	end)
+	for _, slot in ipairs(tab.orderedSlots) do
+		if slot ~= s and slot.selItemId ~= worn[slot] and worn[slot] ~= 0 and tab.items[worn[slot]] then
+			r.leaves[#r.leaves + 1] = { slot = slot.slotName, name = tab.items[worn[slot]].name }
+		end
+	end
+	for slot, id in pairs(worn) do if slot.selItemId ~= id then slot:SetSelItemId(id) end end
+	tab:PopulateSlots()
+	recalculate()
+	-- Taking out an item that grants a skill makes the engine forget the settings of that skill: then the build is read again as it was.
+	if build:SaveDB("copia") ~= xml then loadBuild(xml, lastName) end
+	if not ok then error(after, 0) end
+	if before and after then r.damage = { before = before, after = after } end
+	r.item = item and itemFacts(item, { id = item.id, name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), energyShield = itemShield(item), sockets = itemSockets(item), text = item:BuildRaw() }) or nil
+	return r
 end
 
 -- Same as PoB's I / II / III buttons on the Items tab: the chosen weapon set is shown and counted.
@@ -777,21 +1046,73 @@ local function newGem(id, previous)
 		count = 1, corrupted = false, corruptLevel = 0 }
 end
 
-function commands.gem_add(p)
-	local gem = newGem(p.id)
-	local group = build.skillsTab.socketGroupList[p.group]
-	if p.group == 0 then
-		if build.data.gems[p.id].grantedEffect.support then error("Comece o novo grupo com uma habilidade.", 0) end
-		group = { label = "", enabled = true, gemList = {}, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
-		table.insert(build.skillsTab.socketGroupList, group)
-		p.group = #build.skillsTab.socketGroupList
+-- Puts gems in a group, or each skill in a new group when the group is 0. Returns where the last one went.
+local function insertGems(index, ids)
+	if type(ids) ~= "table" or not ids[1] or #ids > 40 then error("Escolha pelo menos uma gema.", 0) end
+	local list = build.skillsTab.socketGroupList
+	if index ~= 0 and not list[index] then error("Este grupo não está mais na build.", 0) end
+	local gems = {}
+	for i, id in ipairs(ids) do
+		gems[i] = newGem(id)
+		if index == 0 and build.data.gems[id].grantedEffect.support then error("Comece o novo grupo com uma habilidade.", 0) end
 	end
-	if not group then error("Este grupo não está mais na build.", 0) end
-	table.insert(group.gemList, gem)
-	build.skillsTab:ProcessSocketGroup(group)
+	local at = index
+	for _, gem in ipairs(gems) do
+		if index == 0 then
+			table.insert(list, { label = "", enabled = true, gemList = {}, mainActiveSkill = 1, mainActiveSkillCalcs = 1 })
+			at = #list
+		end
+		table.insert(list[at].gemList, gem)
+		build.skillsTab:ProcessSocketGroup(list[at])
+	end
+	return { group = at, gem = #list[at].gemList }
+end
+
+-- id = one gem; ids = several gems that enter together, as one change.
+function commands.gem_add(p)
+	local at = insertGems(p.group, p.ids or { p.id })
 	recalculate()
 	local r = state()
-	r.gemSelection = { group = p.group, gem = #group.gemList }
+	r.gemSelection = at
+	return r
+end
+
+-- The numbers with other gems: ids added to the group (0 = new group), or the gem swapped for the first id.
+-- Uses PoB's compare calculator, like its own gem list. The gems are put in, read and taken out: the build does not change.
+function commands.gem_preview(p)
+	local tab = build.skillsTab
+	local list, xml = tab.socketGroupList, build:SaveDB("copia")
+	local calc, base = build.calcsTab:GetMiscCalculator()
+	local skill = build.calcsTab.mainEnv.player.mainSkill
+	local r = { before = array(), after = array() }
+	collectNumbers(r.before, build.displayStats, { output = base, mainSkill = skill }, "")
+	local groups, group = #list, list[p.group]
+	local count = group and #group.gemList
+	local previous
+	if p.gem then group, previous = editableGem(p) end
+	local ok, err = pcall(function()
+		if p.gem then
+			group.gemList[p.gem] = newGem(p.ids[1], previous)
+			tab:ProcessSocketGroup(group)
+		else
+			insertGems(p.group, p.ids)
+		end
+		local out = calc({})
+		collectNumbers(r.after, build.displayStats, { output = out, mainSkill = skill }, "")
+		r.damage = { before = damageNumber(base), after = damageNumber(out) }
+		r.minion = build.calcsTab.mainEnv.minion ~= nil or nil
+		r.skills = commands.skill_damage().skills
+	end)
+	-- The compare calculator does not work out the requirements of a gem that just came in: those rows stay out instead of being wrong.
+	for _, rows in ipairs({ r.before, r.after }) do
+		for i = #rows, 1, -1 do if rows[i].id:find("^Req") then table.remove(rows, i) end end
+	end
+	if previous then group.gemList[p.gem] = previous end
+	while #list > groups do table.remove(list) end
+	while group and #group.gemList > count do table.remove(group.gemList) end
+	if group then tab:ProcessSocketGroup(group) end
+	if build:SaveDB("copia") ~= xml then loadBuild(xml, lastName) end
+	if not ok then error(err, 0) end
 	return r
 end
 
@@ -1292,9 +1613,31 @@ function commands.passive_attribute(p)
 	return state()
 end
 
+-- The numbers if this passive (with its path, or with what hangs on it) came in or went out. Uses PoB's compare calculator, like its
+-- own tooltip: nothing in the build changes. Same shape as gem_preview.
+function commands.passive_preview(p)
+	local n = build.spec.nodes[p.id]
+	if not n or not n.dn then error("Passiva desconhecida nesta árvore.", 0) end
+	if n.type == "ClassStart" or n.type == "AscendClassStart" then error("Esta passiva não muda a build.", 0) end
+	local calc, base = build.calcsTab:GetMiscCalculator()
+	local skill = build.calcsTab.mainEnv.player.mainSkill
+	local set = {}
+	for _, c in pairs((n.alloc and n.depends) or n.path or { n }) do set[c] = true end
+	local out = calc(n.alloc and { removeNodes = set } or { addNodes = set })
+	local r = { before = array(), after = array() }
+	collectNumbers(r.before, build.displayStats, { output = base, mainSkill = skill }, "")
+	collectNumbers(r.after, build.displayStats, { output = out, mainSkill = skill }, "")
+	for _, rows in ipairs({ r.before, r.after }) do
+		for i = #rows, 1, -1 do if rows[i].id:find("^Req") then table.remove(rows, i) end end
+	end
+	r.damage = { before = damageNumber(base), after = damageNumber(out) }
+	r.minion = build.calcsTab.mainEnv.minion ~= nil or nil
+	return r
+end
+
 -- The tree commands follow the weapon set mode the screen has selected (p.mode).
 -- A click on the tree sends p.tree = { have = stamp }: the new tree comes back in the same reply (r.tree), so the screen asks once.
-for _, name in ipairs({ "tree", "passive_info", "passive_allocate", "passive_remove" }) do
+for _, name in ipairs({ "tree", "passive_info", "passive_preview", "passive_allocate", "passive_remove" }) do
 	local command = commands[name]
 	commands[name] = function(p)
 		return inMode(p.mode, function()

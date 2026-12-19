@@ -13,23 +13,35 @@ sealed class TradeOverlay : Form
 {
     const int WmNcLButtonDown = 0xA1, HtCaption = 2, Width0 = 500;
 
-    readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(20, 22, 27) };
+    static readonly Color See = Color.FromArgb(1, 2, 3); // the new window has no backing: this color of the form is see-through
+    readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly WebScreen screen;
     readonly MessageRouter router = new();
+    readonly bool classic;
     string? waiting;
     bool ready;
 
-    public TradeOverlay(Action<JsonNode> search)
+    public TradeOverlay(Action<JsonNode> search, bool classic = false)
     {
+        this.classic = classic;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Color.FromArgb(20, 22, 27);
-        Padding = new Padding(1);
-        Paint += (_, e) => e.Graphics.DrawRectangle(new Pen(Color.FromArgb(104, 84, 56)), 0, 0, Width - 1, Height - 1);
+        if (classic)
+        {
+            BackColor = Color.FromArgb(20, 22, 27);
+            view.DefaultBackgroundColor = BackColor;
+            Padding = new Padding(1);
+            Paint += (_, e) => e.Graphics.DrawRectangle(new Pen(Color.FromArgb(104, 84, 56)), 0, 0, Width - 1, Height - 1);
+        }
+        else
+        {
+            BackColor = TransparencyKey = See;
+            view.DefaultBackgroundColor = Color.Transparent;
+        }
         Controls.Add(view);
-        screen = new WebScreen(view, "trade-overlay.html");
+        screen = classic ? new WebScreen(view, "trade-overlay.html") : new WebScreen(view, "app/trade-overlay.html"); // the old page stays one option away
         screen.MessageReceived += router.Route;
         router.On("overlayReady", _ => BeginInvoke(new Action(() => { ready = true; if (waiting != null) screen.PostJson(waiting); waiting = null; })));
         router.On("tradeSearch", search);
@@ -52,8 +64,9 @@ sealed class TradeOverlay : Form
         if (!Visible)
         {
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Size = new Size(Width0, Math.Min(area.Height - 40, 920));
-            Location = new Point(Math.Max(area.Left, area.Left + area.Width / 2 - Width0 - 20), area.Top + 20);
+            var width = classic ? Width0 : (int)Math.Round(576 * DeviceDpi / 96.0); // the new window is 552px wide plus the frame and the scroll bar
+            Size = new Size(width, Math.Min(area.Height - 40, (int)Math.Round(1160 * DeviceDpi / 96.0)));
+            Location = new Point(Math.Max(area.Left, area.Left + area.Width / 2 - width - 20), area.Top + 20);
             Show();
         }
         Activate();

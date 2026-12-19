@@ -14,3 +14,4 @@
 /browser-screenshots/
 *.pdb
 node_modules/
+/app/screen/app/
