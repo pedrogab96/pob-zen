@@ -1,16 +1,16 @@
-# Catálogo de itens e gemas
+# Item and gem catalog
 
-Extraído em 14/12/2026 do `poe2-toolkit` local, usando as tabelas do patch `1.0.0.3.3`.
+Extracted on 2026-12-14 from the local `poe2-toolkit`, using the tables of patch `1.0.0.3.3`.
 
-- 5.372 itens, incluindo bases e uniques.
-- 1.349 gemas, com requisitos por nível, dados de descrição por nível e arte das descrições.
-- 4.486 arquivos PNG distintos, compartilhados quando a mesma imagem serve para mais de uma entrada.
-- Imagens ausentes: Zalatl's Ire, Gatecrasher e Silver Wolves Heirloom.
-- Dados e imagens em `app/screen/catalog/`, cerca de 184 MB. O projeto já copia essa pasta para a saída da compilação.
+- 5,372 items, including bases and uniques.
+- 1,349 gems, with requirements per level, description data per level and description art.
+- 4,486 distinct PNG files, shared when the same image serves more than one entry.
+- Missing images: Zalatl's Ire, Gatecrasher and Silver Wolves Heirloom.
+- Data and images in `app/screen/catalog/`, about 184 MB. The project already copies this folder to the build output.
 
-## Uso no aplicativo
+## Use in the app
 
-`index.html` carrega `js/catalog.js`. O objeto `Catalog` lê os arquivos locais sob demanda, sem Node nem rede na instalação do usuário:
+`index.html` loads `js/catalog.js`. The `Catalog` object reads the local files on demand, with no Node and no network on the user's install:
 
 ```js
 await Catalog.search('items', 'Vaal');
@@ -21,19 +21,19 @@ await Catalog.icon(gem.icon ?? gem.itemArt);
 await Catalog.manifest();
 ```
 
-A busca retorna `{ total, entries }`. A leitura de uma entrada ou imagem ausente retorna `null`. A leitura de uma gema inclui os requisitos e os dados por nível. Falhas de leitura geram erro em português e permitem tentar novamente.
+Search returns `{ total, entries }`. Reading a missing entry or image returns `null`. Reading a gem includes the requirements and the data per level. Read failures raise an error (with a Portuguese user message) and allow trying again.
 
-O catálogo fornece dados de referência. Os números da build continuam saindo do motor do PoB. As versões dos dados e do motor são independentes: uma entrada no catálogo não prova que o motor fixado a suporta. Nos uniques, o toolkit não fornece a base nem todos os modificadores; campos não preenchidos não significam requisito zero. Esta mudança não cria uma tela de seleção nem permite equipar itens ou trocar gemas do catálogo.
+The catalog provides reference data. Build numbers still come from the PoB engine. Data and engine versions are independent: an entry in the catalog does not prove that the pinned engine supports it. For uniques, the toolkit does not provide the base or every modifier; unfilled fields do not mean zero requirement. This change does not create a selection screen nor allow equipping items or swapping gems from the catalog.
 
-## Repetir a extração
+## Repeat the extraction
 
 ```powershell
 node app/tools/extract-toolkit-catalog.mjs
 node app/tools/check-toolkit-catalog.mjs
 ```
 
-O primeiro comando reutiliza a extração e o patch registrados em `.ggpk-extract/config.json` no toolkit. Para outra pasta do toolkit, passe o caminho como primeiro argumento. Para outra saída, passe o segundo argumento. Não atualiza automaticamente o motor nem as tabelas do jogo.
+The first command reuses the extraction and the patch recorded in `.ggpk-extract/config.json` in the toolkit. For another toolkit folder, pass the path as the first argument. For another output, pass the second argument. It does not update the engine or the game tables automatically.
 
-## Conferido
+## Checked
 
-Contagens, assinatura PNG de todas as imagens, busca, leitura de item, leitura de gema com dados por nível, resolução de imagens e entradas inexistentes passaram. Sintaxe JavaScript conferida. Não foi feito um novo pacote nem validação na janela do Windows nesta conversa.
+Counts, PNG signature of all images, search, item reading, gem reading with per-level data, image resolution and missing entries passed. JavaScript syntax checked. No new package or Windows window validation was done in that change.

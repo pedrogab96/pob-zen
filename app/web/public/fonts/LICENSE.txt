@@ -1,0 +1,6 @@
+Fontin SmallCaps, de Jos Buivenga (exljbris). Arquivo original, sem modificação.
+Origem: http://www.exljbris.com/dl/fontin_pc.zip
+Licença: http://www.exljbris.com/eula.html
+Resumo: uso pessoal e comercial grátis; pode ser embutida em programas e por @font-face,
+desde que o CSS traga o aviso "A font by Jos Buivenga (exljbris) -> www.exljbris.com".
+Não pode ser vendida nem distribuída como fonte avulsa.

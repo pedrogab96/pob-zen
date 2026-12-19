@@ -12,8 +12,8 @@ const engines = fileURLToPath(new URL('../../motores/', import.meta.url));
 const testBuilds = fileURLToPath(new URL('../../../../Shared/poe2-app/builds-teste/', import.meta.url));
 const current = readFileSync(app + 'engine-version.txt', 'utf8').trim();
 const [next, flag] = process.argv.slice(2);
-if (!/^v\d+\.\d+\.\d+$/.test(next ?? '')) throw new Error('Diga a versão, ex.: node tools/update-engine.mjs v0.26.0');
-if (next === current) throw new Error(`O app já usa o motor ${next}.`);
+if (!/^v\d+\.\d+\.\d+$/.test(next ?? '')) throw new Error('Give the version, e.g.: node tools/update-engine.mjs v0.26.0');
+if (next === current) throw new Error(`The app already uses engine ${next}.`);
 
 const run = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true, ...opts });
@@ -26,19 +26,19 @@ const exeOf = version => `${app}dist/${packageOf(version)}/OficinaDeBuilds.exe`;
 // 1. Official code only (same files as the engine proof), once per version.
 const folder = engines + next;
 if (!existsSync(folder + '/src/Launch.lua')) {
-  console.log(`Baixando o motor ${next} do repositório oficial…`);
-  mustRun('Baixar o motor', 'git', ['-c', 'core.autocrlf=false', 'clone', '-q', '--depth', '1', '--branch', next, '--filter=blob:none', '--no-checkout',
+  console.log(`Downloading engine ${next} from the official repository…`);
+  mustRun('Downloading the engine', 'git', ['-c', 'core.autocrlf=false', 'clone', '-q', '--depth', '1', '--branch', next, '--filter=blob:none', '--no-checkout',
     'https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git', folder]);
-  mustRun('Configurar o motor', 'git', ['-C', folder, 'config', 'core.autocrlf', 'false']);
-  mustRun('Escolher os arquivos do motor', 'git', ['-C', folder, 'sparse-checkout', 'set', '--no-cone', '/src/**/*.lua', '/src/*.lua', '/src/**/*.json',
+  mustRun('Setting up the engine', 'git', ['-C', folder, 'config', 'core.autocrlf', 'false']);
+  mustRun('Choosing the engine files', 'git', ['-C', folder, 'sparse-checkout', 'set', '--no-cone', '/src/**/*.lua', '/src/*.lua', '/src/**/*.json',
     '/src/**/*.bin', '/src/**/*.zip', '/src/**/*.part*', '/runtime/lua/**', '/runtime/*.dll', '/LICENSE.md']);
-  mustRun('Copiar os arquivos do motor', 'git', ['-C', folder, 'checkout', '-q']);
+  mustRun('Copying the engine files', 'git', ['-C', folder, 'checkout', '-q']);
 }
 
 // 2. A separate test package, so the app's own package stays on the current engine.
-const buildPackage = version => mustRun(`Montar o pacote com ${version}`, 'powershell',
+const buildPackage = version => mustRun(`Building the package with ${version}`, 'powershell',
   ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', app + 'build-package.ps1', '-Engine', version, '-Out', packageOf(version)]);
-console.log('Montando o pacote de teste…');
+console.log('Building the test package…');
 buildPackage(next);
 
 // 3. The 4 engine tests against the new version.
@@ -46,7 +46,7 @@ const testNames = ['run-tests', 'gems-tests', 'weapon-sets-tests', 'character-im
 const tests = testNames.map(name => {
   const r = run('node', [`${name}.mjs`], { cwd: app + 'tests', env: { ...process.env, OFICINA_ENGINE: next, OFICINA_EXE: exeOf(next) } });
   const passed = r.ok && !/FALHOU/.test(r.out);
-  console.log(`${passed ? 'PASSOU' : 'FALHOU'}  ${name}`);
+  console.log(`${passed ? 'PASSED' : 'FAILED'}  ${name}`);
   if (!passed) console.log(r.out.split('\n').filter(l => /FALHOU|Error|erro/i.test(l)).slice(0, 15).join('\n'));
   return passed;
 });
@@ -65,33 +65,33 @@ for (const file of readdirSync(testBuilds).filter(f => f.endsWith('.xml'))) {
     const x = old.get(id), y = now.get(id);
     if (x?.n !== y?.n) changed.push({ label: (x ?? y).label ?? id, before: x?.n, after: y?.n });
   }
-  const lost = b.lostGems.filter(g => !a.lostGems.includes(g)).map(g => `A gema ${g} sai da build.`);
+  const lost = b.lostGems.filter(g => !a.lostGems.includes(g)).map(g => `The gem ${g} leaves the build.`);
   result.builds.push({ name, skill: a.skill?.name, damage: { before: a.skill?.n, after: b.skill?.n }, warnings: [...lost, ...b.warnings.filter(w => !a.warnings.includes(w))], changed });
 }
 before.close(); after.close();
-const lines = [`# Motor ${current} → ${next}`, '', ...result.tests.map(t => `- ${t.passed ? 'Passou' : 'Falhou'}: ${t.name}`), ''];
+const lines = [`# Engine ${current} → ${next}`, '', ...result.tests.map(t => `- ${t.passed ? 'Passou' : 'Falhou'}: ${t.name}`), ''];
 for (const b of result.builds) {
   lines.push(`## ${b.name}`, '');
-  if (b.error) { lines.push(`Não abriu: ${b.error}`, ''); continue; }
-  lines.push(`Dano (${b.skill ?? 'skill principal'}): ${format(b.damage.before)} → ${format(b.damage.after)}`, '');
+  if (b.error) { lines.push(`Did not open: ${b.error}`, ''); continue; }
+  lines.push(`Damage (${b.skill ?? 'main skill'}): ${format(b.damage.before)} → ${format(b.damage.after)}`, '');
   if (b.warnings.length) lines.push(`Avisos novos: ${b.warnings.join(' / ')}`, '');
-  lines.push(b.changed.length ? ['| Número | Antes | Depois |', '|---|---|---|', ...b.changed.map(c => `| ${c.label} | ${format(c.before)} | ${format(c.after)} |`)].join('\n') : 'Nenhum outro número mudou.', '');
+  lines.push(b.changed.length ? ['| Number | Before | After |', '|---|---|---|', ...b.changed.map(c => `| ${c.label} | ${format(c.before)} | ${format(c.after)} |`)].join('\n') : 'No other number changed.', '');
 }
 mkdirSync(app + 'runs', { recursive: true });
-const report = `${app}runs/motor-${current}-para-${next}`;
+const report = `${app}runs/engine-${current}-to-${next}`;
 writeFileSync(report + '.md', lines.join('\n'));
 writeFileSync(report + '.json', JSON.stringify(result));
-console.log(`Comparação: ${report}.md`);
+console.log(`Comparison: ${report}.md`);
 console.log(`REPORT ${report}.json`);
 
 // 5. Switch only on request and only when everything passed. The engine goes next to the app's own as "engine-next":
 // the app swaps it in when it starts, because a running app holds the engine's files.
 if (flag === '--use') {
-  if (!result.allPassed) throw new Error('Não troquei: algum teste falhou.');
+  if (!result.allPassed) throw new Error('Not swapped: a test failed.');
   const staged = `${app}dist/OficinaDeBuilds/engine-next`;
   // robocopy answers 0 to 7 when it copied well.
   const copy = spawnSync('robocopy', [`${app}dist/${packageOf(next)}/engine`, staged, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { encoding: 'utf8', windowsHide: true });
-  if (copy.status === null || copy.status >= 8 || !existsSync(staged + '/version.txt')) throw new Error(`Não consegui copiar o motor novo:\n${copy.stdout}${copy.stderr}`);
+  if (copy.status === null || copy.status >= 8 || !existsSync(staged + '/version.txt')) throw new Error(`Could not copy the new engine:\n${copy.stdout}${copy.stderr}`);
   writeFileSync(app + 'engine-version.txt', next + '\n');
-  console.log(`Pronto: o motor ${next} entra quando o app for aberto de novo.`);
+  console.log(`Done: engine ${next} enters when the app is opened again.`);
 }

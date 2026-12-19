@@ -29,19 +29,20 @@ sealed class MainWindow : Form
     readonly TradeOverlay tradeOverlay;
     readonly TradeBrowser tradeBrowser;
 
-    public MainWindow(IEngine engine, BuildFiles files, string? initialFile)
+    public MainWindow(IEngine engine, BuildFiles files, string? initialFile, bool classic = false)
     {
         this.engine = engine;
         this.files = files;
         this.initialFile = initialFile;
-        screen = new WebScreen(view);
+        screen = classic ? new WebScreen(view) : new WebScreen(view, "app/index.html"); // the old screen stays one option away
         dialogs = new Dialogs(this);
         tradePrice = new TradePrice(message => { PostToScreen(message); tradeOverlay!.Post(message); }, Path.Combine(DataFolder, "trade"));
-        tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()));
+        tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()), classic);
         tradeBrowser = new TradeBrowser(this, DataFolder,
             text => PostToScreen(new JsonObject { ["type"] = "tradeItemText", ["text"] = text }), ReportError,
             percent => PostToScreen(new JsonObject { ["type"] = "tradeZoom", ["percent"] = percent }),
-            address => PostToScreen(new JsonObject { ["type"] = "tradeAddress", ["url"] = address }));
+            address => PostToScreen(new JsonObject { ["type"] = "tradeAddress", ["url"] = address }),
+            found => PostToScreen(new JsonObject { ["type"] = "tradeListings", ["items"] = new JsonArray(found.Select(x => (JsonNode?)new JsonObject { ["id"] = x.Id, ["text"] = x.Text }).ToArray()) }));
         poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
 
         Text = AppInfo.Title;
@@ -100,8 +101,11 @@ sealed class MainWindow : Form
         router.On("screenReady", _ =>
         {
             engine.Start();
-            if (initialFile != null) OpenBuild(initialFile);
+            if (initialFile != null) OpenBuild(initialFile, remember: false);
+            else if (LastBuildPath() is { } last) OpenBuild(last, remember: false); // reopens the build of the last session, if its file is still there
+            else if (LastSnapshot() is { } snap) PostToScreen(new JsonObject { ["type"] = "file", ["path"] = "", ["name"] = snap.Name, ["xml"] = snap.Xml, ["compare"] = false }); // a build imported by code or from the game
         });
+        router.On("rememberBuild", m => RememberSnapshot((string)m["name"]!, (string)m["xml"]!));
         router.On("engine", m => engine.Send(m["data"]!.ToJsonString()));
         router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });
         router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
@@ -141,6 +145,8 @@ sealed class MainWindow : Form
             if (!(bool)m["visible"]!) { tradeBrowser.Hide(); return; }
             tradeBrowser.Show(new Rectangle((int)m["x"]!, (int)m["y"]!, (int)m["w"]!, (int)m["h"]!), (string?)m["url"]);
         })));
+        router.On("tradeEffects", m => BeginInvoke(new Action(() => tradeBrowser.ShowEffects(m["items"]!.AsArray()))));
+        router.On("tradeRefresh", _ => BeginInvoke(new Action(tradeBrowser.Refresh)));
         router.On("tradeNav", m => BeginInvoke(new Action(() =>
         {
             if ((string?)m["url"] is { } url) tradeBrowser.Navigate(url); else tradeBrowser.Go((string)m["action"]!);
@@ -159,12 +165,13 @@ sealed class MainWindow : Form
         if (path != null) OpenBuild(path, compare);
     }
 
-    void OpenBuild(string path, bool compare = false)
+    void OpenBuild(string path, bool compare = false, bool remember = true)
     {
         try
         {
             path = Path.GetFullPath(path);
             var xml = BuildFiles.ReadText(path);
+            if (!compare && remember) RememberBuild(path);
             PostToScreen(new JsonObject
             {
                 ["type"] = "file", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml, ["compare"] = compare,
@@ -174,6 +181,39 @@ sealed class MainWindow : Form
         {
             ReportError("Não consegui ler o arquivo. " + e.Message);
         }
+    }
+
+    static string LastBuildFile => Path.Combine(DataFolder, "last-build.txt");
+
+    static void RememberBuild(string path)
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return;
+        try { Directory.CreateDirectory(DataFolder); File.WriteAllText(LastBuildFile, path); File.Delete(SnapshotFile); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // not remembering is harmless
+    }
+
+    static string SnapshotFile => Path.Combine(DataFolder, "last-build.xml");
+
+    /// <summary>A build that has no file yet (code, game import) is kept as a copy so the next start can reopen it; it replaces the remembered file.</summary>
+    static void RememberSnapshot(string name, string xml)
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return;
+        try { Directory.CreateDirectory(DataFolder); File.WriteAllText(SnapshotFile, xml); File.WriteAllText(SnapshotFile + ".name", name); File.Delete(LastBuildFile); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static (string Name, string Xml)? LastSnapshot()
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return null;
+        try { return File.Exists(SnapshotFile) ? (File.Exists(SnapshotFile + ".name") ? File.ReadAllText(SnapshotFile + ".name") : "Build importada", File.ReadAllText(SnapshotFile)) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    static string? LastBuildPath()
+    {
+        if (Environment.GetEnvironmentVariable("OFICINA_NO_RESTORE") == "1") return null; // the tests start with no build
+        try { return File.Exists(LastBuildFile) && File.ReadAllText(LastBuildFile).Trim() is { Length: > 0 } p && File.Exists(p) ? p : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>"Salvar" writes to the file the build came from (<paramref name="path"/>); with no file, or for "Salvar como", the person chooses one.</summary>
@@ -188,6 +228,7 @@ sealed class MainWindow : Form
         try
         {
             BuildFiles.WriteText(path, xml);
+            RememberBuild(path);
             PostToScreen(new JsonObject { ["type"] = "saved", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

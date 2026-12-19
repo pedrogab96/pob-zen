@@ -22,10 +22,10 @@ createInterface({ input: engine.stdout }).on('line', line => {
   if (waiter) { clearTimeout(waiter.timer); pending.delete(data.n); waiter.resolve(data); }
 });
 engine.stderr.on('data', bytes => process.stderr.write(bytes));
-engine.on('exit', () => { for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('Motor encerrado')); } pending.clear(); });
+engine.on('exit', () => { for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('Engine closed')); } pending.clear(); });
 const requestEngine = data => new Promise((resolveReply, reject) => {
   const n = ++serial;
-  const timer = setTimeout(() => { pending.delete(n); reject(new Error('Motor demorou demais')); }, 45000);
+  const timer = setTimeout(() => { pending.delete(n); reject(new Error('Engine took too long')); }, 45000);
   pending.set(n, { resolve: reply => resolveReply({ ...reply, n: data.n }), reject, timer });
   engine.stdin.write(JSON.stringify({ ...data, n }) + '\n');
 });
@@ -58,7 +58,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/__preview/build') {
       res.setHeader('Content-Type', 'application/json');
       const file = process.argv[3] ?? 'Zencritic';  // a file of builds-teste, without .xml
-      if (/[\\/]/.test(file)) throw new Error('Nome de build inválido');
+      if (/[\\/]/.test(file)) throw new Error('Invalid build name');
       res.end(JSON.stringify({name: file, xml:await readFile(resolve(shared, `builds-teste/${file}.xml`), 'utf8')})); return;
     }
     if (url.pathname === '/__preview/engine' && req.method === 'POST') {

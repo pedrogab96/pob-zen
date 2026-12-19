@@ -22,7 +22,8 @@ static class Program
         if (args is [EngineProcess.EngineArgument]) return EngineHost.Run();
         EngineFiles.ApplyWaiting(); // a tested new engine comes in here, before anything uses the engine folder
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainWindow(new EngineProcess(), new BuildFiles(), args.FirstOrDefault()));
+        // --classic opens the previous screen, kept until every area exists in the new one.
+        Application.Run(new MainWindow(new EngineProcess(), new BuildFiles(), args.FirstOrDefault(a => !a.StartsWith("--")), args.Contains("--classic")));
         return 0;
     }
 }
