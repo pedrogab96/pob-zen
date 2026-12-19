@@ -22,7 +22,7 @@ await step('prévia', async () => {
   await w.until("document.querySelector('#det table')"); await w.shot(`${out}/4-previa.png`);
   assert.deepEqual(await big(), start, 'a prévia mexeu no resumo');
   const p = await e.request('item_swap_preview', { slot: 'Weapon 1', id: other?.id ?? 0 }), t = await text('#det table');
-  assert.ok(t.includes(p.damage.after.text), 'dano da prévia'); return t.replaceAll('\n', ' ').slice(0, 260);
+  if (p.damage) assert.ok(t.includes(p.damage.after.text), 'dano da prévia'); else assert.ok(p.minion && (await text('#det')).includes('dano de minion'), 'sem dano: só vale para minion, com aviso'); return t.replaceAll('\n', ' ').slice(0, 260);
 });
 await step('equipar', async () => {
   await w.click('#det [data-go]'); await w.until("document.querySelector('#done')"); await w.shot(`${out}/5-equipado.png`);

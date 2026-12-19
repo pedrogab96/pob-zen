@@ -8,7 +8,7 @@ import { Atributo } from './Atributo';
 import { Busca } from './Busca';
 import { Ficha, type Last } from './Ficha';
 import { Mapa } from './Mapa';
-import { bump, fit, frameOn, isStart, loadMap, useMapSignal, zoom } from './desenho';
+import { bump, fit, frameOn, isStart, loadMap, NO_VIDEO_TEXT, noVideo, useMapSignal, zoom } from './desenho';
 import { dropMarks, forgetTree, holdMarks, infoOf, knownInfo, paint, syncOpened, syncTree } from './motor';
 import { freeText, nameOf, overflow } from './passiva';
 
@@ -26,7 +26,7 @@ export function Arvore({ build, was, busy, opened }: { build: BuildState; was: B
   const loaded = ready === 'ok', drawn = loaded && TreeModel.state.loaded, T = () => TreeModel.state;
   const sets = build.weaponSets, pts = build.points ?? [];
 
-  useEffect(() => { let on = true; loadMap().then(() => { if (on) setReady('ok'); }, () => { if (on) setReady('fail'); }); return () => { on = false; }; }, []);
+  useEffect(() => { let on = true; loadMap().then(() => { if (on) setReady(noVideo ? 'fail' : 'ok'); }, () => { if (on) setReady('fail'); }); return () => { on = false; }; }, []);
   // The map follows the build: the first time the whole tree comes, then only the passives that changed.
   useEffect(() => {
     if (!loaded) return;
@@ -131,7 +131,7 @@ export function Arvore({ build, was, busy, opened }: { build: BuildState; was: B
           {pts.length > sets + 1 && <p className={`pt${bad(sets + 1)}`} title={hint(sets + 1)}><span>Ascendência</span><b>{count(sets + 1)}</b></p>}</div>
         {mode > 0 && <p className="cap">Só para o conjunto de armas {mode}. Passivas-chave e espaços de joia usam pontos normais.</p>}</div>
       <div id="aviso">
-        {ready === 'fail' && <div className="notice bad" role="alert"><p>Não consegui carregar o desenho da árvore. A busca e a ficha continuam funcionando.</p></div>}
+        {ready === 'fail' && <div className="notice bad" role="alert"><p>{noVideo ? NO_VIDEO_TEXT : 'Não consegui carregar o desenho da árvore. A busca e a ficha continuam funcionando.'}</p></div>}
         {problem && <div className="notice bad" role="alert"><p><strong>A build não mudou. </strong>{problem}</p><Btn kind="ghost" onClick={() => { setProblem(''); document.getElementById('treeCanvas')?.focus(); }}>Fechar</Btn></div>}
         {over.length > 0 && <div className="notice bad"><p><strong>Pontos além do limite: </strong>{over.join(', ')}. A conta continua, mas esta árvore não cabe no personagem.</p></div>}</div>
       <Mapa loaded={loaded} drawn={drawn} xml={build.xml} mode={mode} waiting={waiting > 0} onChoose={choose} onToggle={toggleNow} />

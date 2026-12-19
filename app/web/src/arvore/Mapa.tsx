@@ -1,7 +1,7 @@
 // The map with its mouse, touch and keyboard, and the card that follows the mouse. The drawing is the app's own (see mapa.ts).
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { say } from '../comum/pecas';
-import { canvas, draw, fit, isStart, jumpTo, keepSeen, nodeAt, useMapSignal, zoom, bump } from './desenho';
+import { canvas, draw, fit, isStart, jumpTo, keepSeen, nodeAt, noVideo, useMapSignal, zoom, bump } from './desenho';
 import { infoOf, knownInfo, paint } from './motor';
 import { costOf, costText, nameOf, plural, read, typeOf, where } from './passiva';
 
@@ -134,5 +134,5 @@ export function Mapa(props: MapProps) {
 
   return <div className="mapa"><div ref={host} />
     <div className="tree-tip" id="tip" ref={tip} hidden={!hovered}>{hovered && <Card n={hovered} mode={props.mode} note={props.note} />}</div>
-    {!props.drawn && <p className="mapa-wait cap" role="status">Desenhando a árvore…</p>}</div>;
+    {!props.drawn && !noVideo && <p className="mapa-wait cap" role="status">Desenhando a árvore…</p>}</div>;
 }

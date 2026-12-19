@@ -9,7 +9,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // exe may be a window that is already open ({ child }): then only another page of the same app is attached (match = part of its address).
 export async function openWindow(exe, args = [], port = 9333, match = 'index.html') {
   const started = performance.now();
-  const attached = typeof exe !== 'string', child = attached ? exe.child : spawn(exe, args, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, WEBVIEW2_USER_DATA_FOLDER: process.env.OFICINA_PROFILE ?? mkdtempSync(join(tmpdir(), 'pobzen-')) } });
+  const attached = typeof exe !== 'string', child = attached ? exe.child : spawn(exe, args, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}${process.env.EXTRA_ARGS ? " " + process.env.EXTRA_ARGS : ""}`, WEBVIEW2_USER_DATA_FOLDER: process.env.OFICINA_PROFILE ?? mkdtempSync(join(tmpdir(), 'pobzen-')) } });
   let page;
   for (let i = 0; !page && i < 300; i++) { await sleep(50); page = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(t => t.type === 'page' && t.url.includes(match)), () => null); }
   if (!page) { child.kill(); throw new Error('a janela não abriu'); }
@@ -26,7 +26,7 @@ export async function openWindow(exe, args = [], port = 9333, match = 'index.htm
   const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++n; waiting.set(id, d => (d.error ? reject(new Error(d.error.message)) : resolve(d.result))); ws.send(JSON.stringify({ id, method, params })); });
   for (const d of ['Runtime', 'Log', 'Page']) await send(d + '.enable');
   const run = async code => { const r = await send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
-  const again = code => run(code).catch(e => { if (/context was destroyed|Cannot find context/.test(e.message)) return sleep(100).then(() => again(code)); throw e; }); // the page was still loading
+  const again = code => run(code).catch(e => { if (/context was destroyed|Cannot find context|navigated or closed/.test(e.message)) return sleep(100).then(() => again(code)); throw e; }); // the page was still loading
   // Waits for a condition of the page. Answers how long it took, measured in the page itself.
   const until = (cond, what = cond, limit = 60000) => again(`new Promise((ok, no) => { const t = performance.now(); (function look() { let y = false; try { y = !!(${cond}); } catch {} if (y) ok(performance.now() - t); else if (performance.now() - t > ${limit}) no(new Error(${JSON.stringify('esperei demais: ' + what)})); else setTimeout(look, 8); })(); })`);
   const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, ' ': 32 };

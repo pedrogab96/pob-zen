@@ -26,14 +26,18 @@ function h(tag: string, attrs: Record<string, string> = {}, ...kids: Kid[]) {
 }
 
 // What the drawing files expect from the page: a canvas called treeCanvas, one text, and images read from tree/toolkit/ (served at the root).
+// True when the video card has no WebGL 2: the drawing files cannot show their own message because the canvas is not on the page yet.
+export let noVideo = false;
+export const NO_VIDEO_TEXT = 'Não consegui desenhar a árvore: a placa de vídeo deste computador não tem WebGL 2. Atualize o driver (o programa) da placa de vídeo e abra de novo. A busca e a ficha continuam funcionando.';
 export function loadMap(): Promise<void> {
   loading ??= (async () => {
     canvas.id = 'treeCanvas'; canvas.tabIndex = 0;
     const w = window as unknown as Record<string, unknown>, get = window.fetch.bind(window);
     w.Dom = { byId: (id: string) => (id === 'treeCanvas' ? canvas : document.getElementById(id)), h };
-    w.TREE_TEXTS = { noVideo: 'Não consegui desenhar a árvore: a placa de vídeo deste computador não tem WebGL 2. Atualize o driver (o programa) da placa de vídeo e abra de novo. A busca e a ficha continuam funcionando.' };
+    w.TREE_TEXTS = { noVideo: NO_VIDEO_TEXT };
     window.fetch = (input, init) => get(typeof input === 'string' && input.startsWith('tree/toolkit/') ? '/' + input : input, init);
     for (const f of ['model', 'viewport', 'gl', 'art', 'canvas']) await script(`/js/tree/${f}.js`);
+    noVideo = !canvas.getContext('webgl2');
     // The drawing keeps "no icon" if it is made before the sheet arrives, so the first drawing waits for it (ten seconds at most).
     await Promise.race([TreeArt.init(() => { TreeCanvas.rebuild(); bump(); }), new Promise(r => setTimeout(r, 10000))]);
   })();

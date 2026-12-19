@@ -25,10 +25,10 @@ await step('every listing on the screen gets an effect line', async () => {
   const page = await openWindow({ child: w.child }, [], port, 'pathofexile.com/trade2/search');
   await page.until("document.querySelector('button.search-btn') && document.querySelector('button.clear-btn')", 'the site form', 60000); await page.sleep(1500);
   await page.run("document.querySelector('button.clear-btn').click()"); await page.sleep(800);
-  await page.run("(() => { const i = [...document.querySelectorAll('input')].find(i => /search items/i.test(i.placeholder)); i.focus(); i.click(); })()");
-  await page.type('Sapphire Ring');
-  await page.until("[...document.querySelectorAll('.multiselect__element')].some(x => x.innerText.trim() === 'Sapphire Ring')", 'the suggestion', 15000);
-  const at = await page.run("(() => { const e = [...document.querySelectorAll('.multiselect__element')].find(x => x.innerText.trim() === 'Sapphire Ring'); const r = e.getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; })()");
+  await page.run("(() => { const i = [...document.querySelectorAll('input')].find(i => /search items|pesquisar itens|buscar itens/i.test(i.placeholder)); i.focus(); i.click(); })()");
+  await page.type(process.env.TRADE_ITEM ?? 'Sapphire Ring');
+  await page.until("[...document.querySelectorAll('.multiselect__element')].some(x => /^(Sapphire Ring|Anel de Safira)$/.test(x.innerText.trim()))", 'the suggestion', 15000);
+  const at = await page.run("(() => { const e = [...document.querySelectorAll('.multiselect__element')].find(x => /^(Sapphire Ring|Anel de Safira)$/.test(x.innerText.trim())); const r = e.getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; })()");
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
   for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
   await page.sleep(800); await page.run("document.querySelector('button.search-btn').click()"); page.close();
