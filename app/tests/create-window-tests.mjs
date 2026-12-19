@@ -16,7 +16,7 @@ const places = await w.run("[...document.querySelectorAll('.slot.empty')].map(s 
 console.log('empty slots:', places.join(', '), '| usando', empty);
 const slotSel = `.slot[data-slot=${JSON.stringify(empty)}]`;
 await step('empty slot offers Create from scratch', async () => { await w.click(slotSel); await w.until("[...document.querySelectorAll('#det button')].some(b => b.textContent.trim() === 'Criar do zero')"); await shot('1-empty-slot'); });
-await step('escolher raridade e base', async () => {
+await step('choose rarity and base', async () => {
   await w.click('#det button', 'Criar do zero'); await w.until("document.querySelector('#pickBase') && !document.querySelector('#pickBase').disabled", 'bases', 30000); await shot('2-create');
   assert.equal(await w.run("document.querySelector('#det .seg [aria-pressed=true]').textContent"), 'Raro');
   await w.click('#pickBase'); await w.until("document.querySelectorAll('#pickBaseListlb [role=option]').length > 3"); await w.sleep(300); await shot('3-choose-base');
@@ -28,7 +28,7 @@ await step('editor opens with the new item and Equip is already valid', async ()
   const head = (await text('#det header')).replace(/\s+/g, ' '); assert.ok(head.includes('Item novo'), head);
   assert.equal(await w.run("document.querySelector('#det [data-go]').disabled"), false, 'Equip blocked'); assert.equal(await state(), 'Sem alterações', 'the build does not change before equipping'); await shot('4-editor');
 });
-await step('adicionar um prefixo', async () => {
+await step('add a prefix', async () => {
   await w.click('#det .add-line', '＋ Adicionar prefixo'); await w.until("document.querySelectorAll('#pickMod [role=option], #pickMod ~ .listbox [role=option]').length > 0 || document.querySelector('#pickModlb [role=option]')", 'lista'); await w.click('#pickModlb [role=option]'); await w.sleep(600); await idle();
   const rows = await w.run("document.querySelectorAll('.mods .mod').length"); assert.ok(rows >= 1, 'linhas ' + rows); await shot('5-with-prefix');
 });
