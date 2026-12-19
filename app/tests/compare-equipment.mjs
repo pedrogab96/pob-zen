@@ -13,9 +13,9 @@ const timed = (w, find, cond) => w.run(`new Promise((ok, no) => { const x = ${fi
 async function oldApp(n) {
   const file = join(dir, `old${n}.xml`); copyFileSync(source, file);
   const w = await openWindow(process.env.OLD_EXE, [file], +(process.env.PORT ?? 9333)), log = [];
-  await w.until(`typeof State !== 'undefined' && State.current && document.querySelector('#damage')`); note('antiga', 'abrir', performance.now() - w.started);
+  await w.until(`typeof State !== 'undefined' && State.current && document.querySelector('#damage')`); note('old', 'open', performance.now() - w.started);
   const read = () => w.run(`(() => { const c = State.current, v = {}; (document.querySelector('#attributes').innerText + ' ' + document.querySelector('#defense').innerText).match(/[+−-]?[0-9][0-9.,]*%?|imune|sem limite/gi).forEach((t, i) => { v['tela' + i] = t; }); for (const r of c.numbers) if (${J(IDS)}.includes(r.id)) v[r.id] = r.text; return { damage: document.querySelector('#damage').innerText, skill: c.skill?.text, v, warn: document.querySelector('#warningCount').textContent }; })()`);
-  log.push(['início', await read()]);
+  log.push(['start', await read()]);
   const plan = await w.run(`State.current.items.filter(e => document.querySelector('.equipment-slot[data-slot="' + CSS.escape(e.slot) + '"]') && (e.item || e.options.length)).flatMap(e => { const o = e.options.findIndex(o => o.id !== e.item?.id); return [...(o >= 0 ? [{ slot: e.slot, n: o, name: e.options[o].name }] : []), ...(e.item ? [{ slot: e.slot, n: -1, name: 'vazio' }] : [])]; })`);
   const go = async p => {
     await w.run(`document.querySelector('.equipment-slot[data-slot="${p.slot}"]').click()`);
@@ -24,23 +24,23 @@ async function oldApp(n) {
     return timed(w, find, 'State.history.length === window.__h + 1');
   };
   for (const p of plan) {
-    await w.run('window.__h = State.history.length'); note('antiga', 'equipar', await go(p)); log.push([`${p.slot} > ${p.name}`, await read()]);
-    note('antiga', 'desfazer', await timed(w, `document.querySelector('#undo')`, 'State.history.length === window.__h')); log.push([`${p.slot} > desfeito`, await read()]);
+    await w.run('window.__h = State.history.length'); note('old', 'equip', await go(p)); log.push([`${p.slot} > ${p.name}`, await read()]);
+    note('old', 'undo', await timed(w, `document.querySelector('#undo')`, 'State.history.length === window.__h')); log.push([`${p.slot} > undone`, await read()]);
   }
   const kept = plan.filter(p => p.n >= 0).slice(0, 3).concat(plan.filter(p => p.n < 0).slice(-1));
   for (const p of kept) { await w.run('window.__h = State.history.length'); await go(p); }
-  log.push(['várias trocas', await read()]);
+  log.push(['several swaps', await read()]);
   await timed(w, `document.querySelector('#save')`, `State.savedXml === State.current.xml && document.querySelector('#notice').textContent.includes('salva')`);
   w.close(); return { log, plan, kept, xml: readFileSync(file, 'utf8'), problems: w.problems };
 }
 async function newApp(n, plan, kept) {
   const file = join(dir, `new${n}.xml`); copyFileSync(source, file);
   const w = await openWindow(process.env.OFICINA_EXE, [file], +(process.env.PORT ?? 9333)), log = [];
-  await w.until(`document.querySelectorAll('#mid .slot').length > 5 && document.querySelector('#res').innerText.length > 50`); note('nova', 'abrir', performance.now() - w.started);
+  await w.until(`document.querySelectorAll('#mid .slot').length > 5 && document.querySelector('#summary-panel').innerText.length > 50`); note('new', 'open', performance.now() - w.started);
   await w.size(1920, 1080);
-  const read = () => w.run(`({ text: document.querySelector('#res').innerText, warn: document.querySelector('[role=tab]:last-child').textContent.replace(/\\D/g, '') })`);
+  const read = () => w.run(`({ text: document.querySelector('#summary-panel').innerText, warn: document.querySelector('[role=tab]:last-child').textContent.replace(/\\D/g, '') })`);
   const clean = `document.querySelector('.state').textContent !== 'Calculando…'`, undoBtn = `[...document.querySelectorAll('.buildbar button')].find(b => b.textContent === 'Desfazer')`;
-  log.push(['início', await read()]);
+  log.push(['start', await read()]);
   const btn = t => `[...document.querySelectorAll('#det button')].find(b => b.textContent.trim().startsWith(${J(t)}))`;
   const go = async p => {
     await w.run(`document.querySelector('#mid .slot[data-slot="${p.slot}"]').click()`); await w.sleep(20);
@@ -52,13 +52,13 @@ async function newApp(n, plan, kept) {
   };
   for (const p of plan) {
     try {
-      const [a, b] = await go(p); note('nova', 'prévia', a); note('nova', 'equipar', b); log.push([`${p.slot} > ${p.name}`, await read()]);
-      if (n) await w.until(`![...document.querySelectorAll('#res .cap')].some(x => x.textContent === 'Calculando…')`);
-      note('nova', n ? 'desfazer' : 'desfazer logo em seguida', await timed(w, undoBtn, `document.querySelector('.state').textContent === 'Sem alterações'`)); log.push([`${p.slot} > desfeito`, await read()]);
-    } catch (e) { log.push([`${p.slot} > ${p.name}`, { text: 'ERRO ' + e.message.split('\n')[0] }]); log.push(['', { text: 'ERRO' }]); }
+      const [a, b] = await go(p); note('new', 'preview', a); note('new', 'equip', b); log.push([`${p.slot} > ${p.name}`, await read()]);
+      if (n) await w.until(`![...document.querySelectorAll('#summary-panel .cap')].some(x => x.textContent === 'Calculando…')`);
+      note('new', n ? 'undo' : 'undo right after', await timed(w, undoBtn, `document.querySelector('.state').textContent === 'Sem alterações'`)); log.push([`${p.slot} > undone`, await read()]);
+    } catch (e) { log.push([`${p.slot} > ${p.name}`, { text: 'ERRO ' + e.message.split('\n')[0] }]); log.push(['', { text: 'ERROR' }]); }
   }
   for (const p of kept) await go(p);
-  log.push(['várias trocas', await read()]);
+  log.push(['several swaps', await read()]);
   await timed(w, `[...document.querySelectorAll('.buildbar button')].find(b => b.textContent === 'Salvar')`, `document.querySelector('.state').textContent === 'Salvo'`);
   w.close(); return { log, xml: readFileSync(file, 'utf8'), problems: w.problems };
 }
@@ -70,12 +70,12 @@ for (let n = 0; n < Number(rounds); n++) {
   a.log.forEach(([name, was], i) => {
     const now = b.log[i][1], tokens = new Set(now.text.split(/[\s()]+/)); checked++;
     const missing = [...(was.skill ? [['dano', was.skill]] : []), ...Object.entries(was.v)].filter(([, t]) => { values++; return !tokens.has(t) && !(t === 'sem limite' && now.text.includes(t)); });
-    if (missing.length || was.warn !== now.warn) { bad++; console.log('DIFERENTE', name, J(missing), `avisos ${was.warn} x ${now.warn}`, now.text.startsWith('ERRO') ? now.text : ''); }
+    if (missing.length || was.warn !== now.warn) { bad++; console.log('DIFFERENT', name, J(missing), `avisos ${was.warn} x ${now.warn}`, now.text.startsWith('ERROR') ? now.text : ''); }
   });
-  const same = a.xml === b.xml; console.log(`rodada ${n + 1}: ${a.plan.length} trocas, avisos no início ${a.log[0][1].warn} x ${b.log[0][1].warn}, arquivo salvo ${same ? 'idêntico' : 'DIFERENTE'}`); if (!same) bad++;
-  const p = [...a.problems, ...b.problems].filter(x => !x.includes('favicon')); if (p.length) console.log('problemas', p);
+  const same = a.xml === b.xml; console.log(`round ${n + 1}: ${a.plan.length} swaps, warnings at the start ${a.log[0][1].warn} x ${b.log[0][1].warn}, saved file ${same ? 'identical' : 'DIFFERENT'}`); if (!same) bad++;
+  const p = [...a.problems, ...b.problems].filter(x => !x.includes('favicon')); if (p.length) console.log('problems', p);
 }
 const mid = l => [...l].sort((x, y) => x - y)[l.length >> 1];
-console.log(`${checked} leituras, ${values} valores, ${bad} diferenças`);
+console.log(`${checked} readings, ${values} values, ${bad} differences`);
 for (const [what, who] of Object.entries(times)) console.log(what.padEnd(24), Object.entries(who).map(([k, l]) => `${k}: mediana ${Math.round(mid(l))} ms, pior ${Math.round(Math.max(...l))} ms (${l.length}x)`).join('  |  '));
 process.exit(bad ? 1 : 0);

@@ -1,7 +1,7 @@
 // The trade site is a native window placed over the empty area below; this screen only says where it goes.
 import { useEffect, useRef, useState } from 'react';
 import { host } from '../bridge/host';
-import { Btn } from '../comum/pecas';
+import { Btn } from '../common/widgets';
 
 export function TradeView({ url, covered, onOpened }: { url: string | null; covered: boolean; onOpened(): void }) {
   const area = useRef<HTMLDivElement>(null), [address, setAddress] = useState(''), [zoom, setZoom] = useState(100);

@@ -12,7 +12,7 @@ export async function openWindow(exe, args = [], port = 9333, match = 'index.htm
   const attached = typeof exe !== 'string', child = attached ? exe.child : spawn(exe, args, { env: { ...process.env, OFICINA_NO_RESTORE: process.env.OFICINA_RESTORE ? "" : "1", WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}${process.env.EXTRA_ARGS ? " " + process.env.EXTRA_ARGS : ""}`, WEBVIEW2_USER_DATA_FOLDER: process.env.OFICINA_PROFILE ?? mkdtempSync(join(tmpdir(), 'pobzen-')) } });
   let page;
   for (let i = 0; !page && i < 300; i++) { await sleep(50); page = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(t => t.type === 'page' && t.url.includes(match)), () => null); }
-  if (!page) { child.kill(); throw new Error('a janela não abriu'); }
+  if (!page) { child.kill(); throw new Error('the window did not open'); }
   const ws = new WebSocket(page.webSocketDebuggerUrl), waiting = new Map(), problems = [];
   await new Promise(r => ws.addEventListener('open', r));
   let n = 0;
@@ -34,7 +34,7 @@ export async function openWindow(exe, args = [], port = 9333, match = 'index.htm
   const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find(x => x.offsetParent !== null && (${JSON.stringify(text ?? '')} === '' || x.textContent.trim().startsWith(${JSON.stringify(text ?? '')})))`;
   const mouse = async (selector, text, click = true) => {
     const at = await run(`(() => { const x = ${find(selector, text)}; if (!x) return null; x.scrollIntoView({ block: 'nearest' }); const r = x.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, off: x.disabled }; })()`);
-    if (!at) throw new Error(`não achei ${selector} ${text ?? ''}`);
+    if (!at) throw new Error(`could not find ${selector} ${text ?? ''}`);
     if (at.off) throw new Error(`desativado: ${selector} ${text ?? ''}`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     if (click) for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });

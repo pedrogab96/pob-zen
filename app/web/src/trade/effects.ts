@@ -5,8 +5,8 @@ import { engine } from '../bridge/engine';
 import { host } from '../bridge/host';
 import type { PastePreview, TradeEffect } from '../bridge/types';
 import { getStore } from '../builds/store';
-import { english, fromTradeSite } from '../comum/item-pt';
-import { placeName } from '../equipamento/itens';
+import { english, fromTradeSite } from '../common/item-pt';
+import { placeName } from '../equipment/items';
 
 interface Listing { id: string; text: string }
 const BATCH = 5; // answers sent together, so the window does not run a script for each row

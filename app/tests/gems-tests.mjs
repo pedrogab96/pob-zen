@@ -26,7 +26,7 @@ function request(command, values = {}) {
   });
 }
 try {
-  const steps = { base: await request('open', { xml: readFileSync(buildFile, 'utf8'), name: 'gemas' }) };
+  const steps = { base: await request('open', { xml: readFileSync(buildFile, 'utf8'), name: 'gems' }) };
   const group = steps.base.skillGroups.find(g => g.main);
   const comet = group.gems.find(g => g.name === 'Comet');
   const support = group.gems.find(g => g.name === 'Supercritical');
@@ -50,11 +50,11 @@ try {
   await assert.rejects(request('gem_update', { group: 999, gem: 1, level: 1 }), /Selecione/);
   const afterErrors = await request('gem_update', { group: group.index, gem: comet.index, quality: 0 });
   assert.equal(afterErrors.xml, steps.disabled.xml, 'invalid changes must roll back');
-  const reopened = await request('open', { xml: steps.disabled.xml, name: 'gemas' });
+  const reopened = await request('open', { xml: steps.disabled.xml, name: 'gems' });
   assert.equal(reopened.xml, steps.disabled.xml);
   assert.equal(reopened.skill.raw, steps.disabled.skill.raw);
   assert.deepEqual(reopened.skillGroups, steps.disabled.skillGroups);
-  const undone = await request('open', { xml: steps.base.xml, name: 'gemas' });
+  const undone = await request('open', { xml: steps.base.xml, name: 'gems' });
   assert.equal(undone.skill.raw, steps.base.skill.raw);
   // The list the gem window shows: every gem the engine offers, and for supports its own answer to "does this fit the group".
   const named = (reply, name, support) => reply.list.find(g => g.name === name && g.support === support);
@@ -69,13 +69,13 @@ try {
   const catalogue = JSON.parse(readFileSync(root + 'app/screen/catalog/gems.json', 'utf8'));
   const entryOf = g => catalogue[g.gameId?.split('/').pop()];
   const withoutEntry = mainOptions.list.filter(g => !entryOf(g) || entryOf(g).description === undefined).map(g => g.name);
-  assert.deepEqual(withoutEntry, [], 'toda gema do motor precisa ter entrada no catalogo pelo gameId');
-  assert(mainOptions.list.filter(g => !entryOf(g).description).length <= 10, 'quase toda gema precisa ter descricao');
-  assert(steps.base.skillGroups.every(g => g.gems.every(gem => !gem.id || gem.gameId)), 'as gemas dos grupos carregam o gameId');
+  assert.deepEqual(withoutEntry, [], 'every engine gem needs a catalogue entry by gameId');
+  assert(mainOptions.list.filter(g => !entryOf(g).description).length <= 10, 'almost every gem needs a description');
+  assert(steps.base.skillGroups.every(g => g.gems.every(gem => !gem.id || gem.gameId)), 'the gems of the groups carry the gameId');
   // The engine also lists meta skills (Cast on Critical) among the applied supports; those are not support gems, so only real supports are compared.
   const appliedSupports = steps.base.skill.supports.map(name => named(mainOptions, name, true)).filter(Boolean);
   assert(appliedSupports.length >= 3);
-  for (const applied of appliedSupports) assert.equal(applied.fits, true, `${applied.name}: suporte que o motor aplica precisa constar como compativel`);
+  for (const applied of appliedSupports) assert.equal(applied.fits, true, `${applied.name}: a support the engine applies must be listed as compatible`);
   const newSkillOptions = await request('gem_options', { group: 0 });
   assert.equal(newSkillOptions.checked, false);
   assert(newSkillOptions.list.every(g => g.fits === undefined));
@@ -90,17 +90,17 @@ try {
   assert.equal(added.skillGroups[group.index - 1].gems.length, group.gems.length + 1);
   assert.equal(added.skillGroups[group.index - 1].gems.at(-1).id, chosen.id);
   assert.deepEqual(added.gemSelection, { group: group.index, gem: group.gems.length + 1 });
-  assert(added.skill.supports.includes(chosen.name), 'um suporte compativel entra nos suportes aplicados');
+  assert(added.skill.supports.includes(chosen.name), 'a compatible support enters the applied supports');
   const addedGem = added.skillGroups[group.index - 1].gems.at(-1);
   assert.equal(addedGem.level, chosen.level);
   assert.deepEqual(addedGem.requirements, chosen.requirements);
-  const addedCopy = await request('open', { xml: added.xml, name: 'gemas' });
+  const addedCopy = await request('open', { xml: added.xml, name: 'gems' });
   assert.equal(addedCopy.skillGroups[group.index - 1].gems.at(-1).id, chosen.id);
   const removed = await request('gem_remove', { group: group.index, gem: group.gems.length + 1 });
   assert.deepEqual(removed.skillGroups, steps.base.skillGroups);
   assert.equal(removed.skill.raw, steps.base.skill.raw);
   const misfitAdded = await request('gem_add', { group: group.index, id: misfit.id });
-  assert(!misfitAdded.skill.supports.includes(misfit.name), 'um suporte incompativel nao e aplicado');
+  assert(!misfitAdded.skill.supports.includes(misfit.name), 'an incompatible support is not applied');
   assert.equal(misfitAdded.skill.raw, steps.base.skill.raw);
   assert.deepEqual((await request('gem_remove', { group: group.index, gem: group.gems.length + 1 })).skillGroups, steps.base.skillGroups);
   const replaced = await request('gem_replace', { group: group.index, gem: support.index, id: chosen.id });
@@ -120,11 +120,11 @@ try {
   assert.equal(empty.skillGroups.at(-1).gems.length, 0);
   const refilled = await request('gem_add', { group: empty.skillGroups.at(-1).index, id: active.id });
   assert.equal(refilled.skillGroups.at(-1).gems[0].id, active.id);
-  const baseAgain = await request('open', { xml: steps.base.xml, name: 'gemas' });
+  const baseAgain = await request('open', { xml: steps.base.xml, name: 'gems' });
   assert.deepEqual(baseAgain.skillGroups, steps.base.skillGroups);
   const removedMain = await request('gem_remove', { group: group.index, gem: comet.index });
   assert(!removedMain.skillGroups[group.index - 1].gems.some(g => g.name === 'Comet'));
-  await request('open', { xml: steps.base.xml, name: 'gemas' });
+  await request('open', { xml: steps.base.xml, name: 'gems' });
   const strengthGem = named(newSkillOptions, 'Earthquake', false);
   assert(strengthGem);
   steps.strengthSkill = await request('gem_add', { group: 0, id: strengthGem.id });
@@ -139,7 +139,7 @@ try {
   assert.equal(strengthRequirement.met, false);
   const afterRemoval = await request('gem_remove', { group: steps.strengthSkill.gemSelection.group, gem: 1 });
   assert.deepEqual(afterRemoval.gemRequirements, steps.base.gemRequirements);
-  console.log('PASSOU lista de gemas, compatibilidade, adicionar, trocar, remover, novo grupo, grupo vazio, reabrir, desfazer e origem protegida.');
+  console.log('PASSED gem list, compatibility, add, swap, remove, new group, empty group, reopen, undo and protected source.');
   Object.assign(steps, { added, removed, replaced, removedMain });
   const oracleText = execFileSync('py', ['-I', shared + 'prova-motor/run.py', ENGINE, root + 'app/tests/gems-engine-alone.lua', buildFile, chosen.id, strengthGem.id], { encoding: 'utf8', maxBuffer: 1 << 24 });
   const oracle = {}, oracleRequirements = {};
@@ -160,8 +160,8 @@ try {
       assert(value !== undefined && [value, value * 100, value * 100 - 100].some(near), `${step}: ${stat.id}`);
       count++;
     }
-    assert(Math.abs(result.skill.raw - oracle[step][result.skill.average ? 'CombinedAvg' : 'CombinedDPS']) < 1e-6, `${step}: dano da habilidade selecionada`);
-    console.log(`PASSOU ${step}: ${count} números iguais ao motor sozinho; dano ${result.skill.text}`);
+    assert(Math.abs(result.skill.raw - oracle[step][result.skill.average ? 'CombinedAvg' : 'CombinedDPS']) < 1e-6, `${step}: damage of the selected skill`);
+    console.log(`PASSED ${step}: ${count} numbers equal to the engine alone; damage ${result.skill.text}`);
   }
-  console.log('PASSOU grupos, nível, qualidade, ativação, erros sem perda, origem protegida, reabertura e desfazer.');
+  console.log('PASSED groups, level, quality, activation, errors without loss, protected source, reopening and undo.');
 } finally { python.kill(); }

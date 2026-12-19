@@ -13,14 +13,14 @@ for (const s of s0.items) {
   seen.items++;
   const edit = (text, ops) => e.request('item_edit', { slot: s.slot, text, ...(ops && { ops }) });
   const first = await edit(s.item.text), before = own(first);
-  assert.ok(first.mods.length > 0, `${s.slot}: sem lista de modificadores`);
+  assert.ok(first.mods.length > 0, `${s.slot}: no list of modifiers`);
   // taking a line out and putting it back at the same place gives the same lines
   for (let at = 1; at <= before.length; at++) {
     const gone = await edit(first.text, [{ remove: at }]);
     assert.deepEqual(own(gone), before.filter((_, i) => i !== at - 1), `${s.slot}: tirar ${at}`);
     const line = first.lines.find(l => l.remove === at).text, back = await edit(gone.text, [{ line, at }]);
-    assert.deepEqual(own(back), before, `${s.slot}: pôr de volta ${at}`);
-    assert.deepEqual(numbers(back.after), numbers(first.after), `${s.slot}: números ao pôr de volta ${line}`);
+    assert.deepEqual(own(back), before, `${s.slot}: put back ${at}`);
+    assert.deepEqual(numbers(back.after), numbers(first.after), `${s.slot}: numbers when putting back ${line}`);
     seen.putBack++;
   }
   // a modifier replaced at its place: the others do not move, and the new one enters at its highest value
@@ -35,7 +35,7 @@ for (const s of s0.items) {
     assert.equal(one.text, r.text);
     seen.replaced++;
     const real = await e.request('item_text', { slot: s.slot, text: r.text });
-    assert.deepEqual(numbers(r.after), numbers(real.numbers), `${s.slot}: prévia diferente do item equipado`);
+    assert.deepEqual(numbers(r.after), numbers(real.numbers), `${s.slot}: preview differs from the equipped item`);
     if (r.damage) assert.equal(r.damage.after.text, real.skill.text);
     await e.request('open', { xml: s0.xml, name: 'teste' });
     seen.applied++;
@@ -46,5 +46,5 @@ for (const s of s0.items) {
   for (const bad of [{ itemLevel: 101 }, { line: 'a\nb' }, { line: 'x', at: 99 }, { remove: 99 }, { add: 'naoexiste' }]) await assert.rejects(edit(first.text, [bad]), JSON.stringify(bad));
 }
 const end = await e.request('weapon_set', { set: s0.weaponSet });
-assert.equal(end.xml, s0.xml, 'editar sem equipar mudou a build');
+assert.equal(end.xml, s0.xml, 'editing without equipping changed the build');
 console.log(seen); e.close();

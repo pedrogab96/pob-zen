@@ -8,7 +8,7 @@ import { openWindow } from './window.mjs';
 const [file, out] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 const port = +(process.env.PORT ?? 9333);
 const w = await openWindow(process.env.OFICINA_EXE, [file], port);
-const step = async (name, f) => { try { const r = await f(); console.log('ok  ', name, r ?? ''); } catch (x) { process.exitCode = 1; console.log('ERRO', name, String(x.message).split('\n').slice(0, 4).join(' / ')); } };
+const step = async (name, f) => { try { const r = await f(); console.log('ok  ', name, r ?? ''); } catch (x) { process.exitCode = 1; console.log('ERROR', name, String(x.message).split('\n').slice(0, 4).join(' / ')); } };
 await w.until("document.querySelectorAll('#mid .slot').length > 5"); await w.size(1360, 860); await w.sleep(800);
 await step('the Trade tab opens the site', async () => {
   await w.click('[role=tab]', 'Trade'); await w.until("document.querySelector('[role=tab][aria-selected=true]').textContent.trim().startsWith('Trade')", 'Trade tab', 20000);

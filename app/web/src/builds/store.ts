@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { engine } from '../bridge/engine';
 import { host } from '../bridge/host';
 import { start as startTrade } from '../trade/trade';
-import { startGameShortcuts } from '../sobre-o-jogo/jogo';
+import { startGameShortcuts } from '../game-overlay/game';
 import type { BuildState, Command, Commands } from '../bridge/types';
 
 export interface Notice { text: string; error?: boolean; action?: { label: string; run(): void } }

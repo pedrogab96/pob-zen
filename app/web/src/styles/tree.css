@@ -1,0 +1,13 @@
+/* Tree screen: nothing sits over the map. Points on top, legend and zoom below, search and details at the right. */
+#main.tree{display:grid;grid-template:"summary mid search" auto "summary mid det" minmax(0,1fr) / var(--summary-w) minmax(0,1fr) var(--tree-w);gap:12px;min-height:0}
+#main.tree>aside:first-child{grid-area:summary}
+#main.tree>#mid{grid-area:mid;display:flex;flex-direction:column;overflow:hidden;min-width:0;gap:8px}
+#main.tree>.search{grid-area:search}
+#main.tree>#det{grid-area:det;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+#main.tree #det #back{display:none}
+#main.tree .tree-map{flex:1;min-height:0}
+#main.tree .tree-bar{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center}
+#main.tree .tree-help{margin:0;padding-left:18px;display:grid;gap:4px}
+#main.tree .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:1099px){#main.tree{grid-template:"mid search" auto "mid det" minmax(0,1fr) / minmax(0,1fr) min(340px,42%)}#main.tree>aside:first-child{display:none}}
+@media (max-width:859px){#main.tree{display:flex;flex-direction:column}#main.tree>#mid{overflow:visible}#main.tree .tree-map{height:min(60vh,520px);min-height:240px;flex:none}#main.tree>#det{display:grid}}

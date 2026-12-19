@@ -23,8 +23,8 @@ for (const file of process.argv.slice(2)) {
       same('depois', numbers(p.after), numbers(real.numbers));
       same('skills', p.skills, after.skills);
       if (p.damage) same('dano', { text: p.damage.after.text }, { text: real.skill?.text });
-      same('build mudou com a prévia', state(still), state(base));
-      if (wrong.length) { bad++; console.log('DIFERENTE', what, wrong.join(' | ')); }
+      same('build changed with the preview', state(still), state(base));
+      if (wrong.length) { bad++; console.log('DIFFERENT', what, wrong.join(' | ')); }
       const back = await e.request('open', { xml: base.xml, name: 'x' });
       assert.equal(back.xml, base.xml); assert.equal(back.skill?.text, base.skill?.text);
       return real;
@@ -35,9 +35,9 @@ for (const file of process.argv.slice(2)) {
       const supports = pickSome(fits, g.main ? 4 : 1);
       for (const s of supports) await check(`${g.index} + ${s.name}`, { group: g.index, ids: [s.id] }, 'gem_add', { group: g.index, id: s.id });
       if (supports.length > 1) {
-        const ids = [pickSome(skills, 3)[1].id, ...supports.map(s => s.id)], all = await check(`${g.index} + várias`, { group: g.index, ids }, 'gem_add', { group: g.index, ids });
+        const ids = [pickSome(skills, 3)[1].id, ...supports.map(s => s.id)], all = await check(`${g.index} + several`, { group: g.index, ids }, 'gem_add', { group: g.index, ids });
         let one; for (const id of ids) one = await e.request('gem_add', { group: g.index, id });
-        assert.equal(all.xml, one.xml, 'juntas = uma por uma'); assert.deepEqual(all.gemSelection, one.gemSelection); assert.deepEqual(all.numbers, one.numbers);
+        assert.equal(all.xml, one.xml, 'together = one by one'); assert.deepEqual(all.gemSelection, one.gemSelection); assert.deepEqual(all.numbers, one.numbers);
         await e.request('open', { xml: base.xml, name: 'x' });
       }
       const i = g.gems.findIndex(x => x.support), j = g.gems.findIndex(x => !x.support && !x.readOnly);
@@ -45,7 +45,7 @@ for (const file of process.argv.slice(2)) {
       if (j >= 0) { const to = skills[(g.index * 37) % skills.length]; await check(`${g.index} troca ${g.gems[j].name} por ${to.name}`, { group: g.index, gem: j + 1, ids: [to.id] }, 'gem_replace', { group: g.index, gem: j + 1, id: to.id }); }
     }
     const o = await e.request('gem_options', { group: 0 }), active = o.list.filter(x => !x.support), one = active.find(x => x.name === 'Fireball'), two = active.find(x => x.name === 'Discipline') ?? active[5];
-    await check('nova', { group: 0, ids: [one.id] }, 'gem_add', { group: 0, id: one.id });
+    await check('new', { group: 0, ids: [one.id] }, 'gem_add', { group: 0, id: one.id });
     const made = await check('duas novas', { group: 0, ids: [one.id, two.id] }, 'gem_add', { group: 0, ids: [one.id, two.id] });
     assert.equal(made.skillGroups.length, base.skillGroups.length + 2);
     // A wrong gem in the middle: nothing enters.
@@ -56,5 +56,5 @@ for (const file of process.argv.slice(2)) {
   } finally { e.close(); }
 }
 const mid = l => Math.round([...l].sort((a, b) => a - b)[l.length >> 1]);
-console.log(`${cases} casos, ${bad} diferentes; prévia ${mid(times.preview)} ms (pior ${Math.round(Math.max(...times.preview))}), mudança real ${mid(times.change)} ms`);
+console.log(`${cases} cases, ${bad} different; preview ${mid(times.preview)} ms (worst ${Math.round(Math.max(...times.preview))}), real change ${mid(times.change)} ms`);
 process.exitCode = bad ? 1 : 0;

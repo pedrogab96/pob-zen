@@ -1,37 +1,37 @@
-# Tela nova do POB Zen (React + TypeScript)
+# POB Zen new screen (React + TypeScript)
 
-A tela roda dentro da janela do aplicativo (WebView2). O motor, a ponte e a janela são os mesmos da versão anterior.
+The screen runs inside the app window (WebView2). The engine, the bridge and the window are the same as in the previous version.
 
-## Compilar e testar
+## Build and test
 
-- `npm ci` instala as dependências; `npm run check` confere os tipos; `npm test` roda os testes curtos.
-- `..\build-package.ps1 -Out POB-Zen-react` compila a tela e o aplicativo em `app\dist\POB-Zen-react`.
-- `OficinaDeBuilds.exe --classic` abre a tela anterior no mesmo aplicativo.
-- `tests/compare-equipment.mjs` faz as mesmas trocas na versão anterior e na nova e compara números, arquivo salvo e tempo.
-- `tests/equipment-window-tests.mjs` percorre a tela com cliques e teclas reais e grava capturas.
-- `tests/compare-gems.mjs` e `tests/gems-window-tests.mjs` fazem o mesmo para Gemas. `PORT` troca a porta de teste.
-- `tests/gems-preview-tests.mjs` confere se a prévia de uma gema dá o mesmo número que a mudança feita.
-- `scripts/gemas.mjs` gera os textos das gemas em `public/gemas`. Não editar à mão; a pasta fica fora do Git.
+- `npm ci` installs the dependencies; `npm run check` checks the types; `npm test` runs the short tests.
+- `..\build-package.ps1 -Out POB-Zen-react` builds the screen and the app into `app\dist\POB-Zen-react`.
+- `OficinaDeBuilds.exe --classic` opens the previous screen in the same app.
+- `tests/compare-equipment.mjs` makes the same swaps in the previous and the new version and compares numbers, saved file and time.
+- `tests/equipment-window-tests.mjs` walks the screen with real clicks and keys and saves screenshots.
+- `tests/compare-gems.mjs` and `tests/gems-window-tests.mjs` do the same for Gems. `PORT` changes the test port.
+- `tests/gems-preview-tests.mjs` checks that the preview of a gem gives the same number as the change made.
+- `scripts/gems.mjs` generates the gem texts in `public/gems`. Do not edit by hand. Game art (`public/frame`, `public/gems`) is stored in the repository.
 
-## Onde fica cada coisa
+## Where everything lives
 
-| Pasta em `src` | Conteúdo |
+| Folder in `src` | Content |
 | --- | --- |
-| `bridge` | Mensagens com tipos entre a tela e o aplicativo. Só aqui se fala com o motor. |
-| `builds` | Build aberta, desfazer, salvar e importar. |
-| `equipamento` | Inventário, ficha, troca, colar e editor de item. |
-| `gemas` | Habilidades com os suportes, ficha da gema e janela de escolher gemas. |
-| `resumo`, `avisos`, `trade` | Uma área por pasta. |
-| `comum` | Peças e traduções usadas por mais de uma área. |
-| `estilos` | `kit.css` e `moldura.css` vêm do kit de design; o resto é de cada tela. |
+| `bridge` | Typed messages between the screen and the app. The only place that talks to the engine. |
+| `builds` | Open build, undo, save and import. |
+| `equipment` | Inventory, details, swap, paste and item editor. |
+| `gems` | Skills with their supports, gem details and the gem picker window. |
+| `summary`, `notices`, `trade` | One area per folder. |
+| `common` | Pieces and translations used by more than one area. |
+| `styles` | `kit.css` and `frame.css` come from the design kit; the rest belongs to each screen. |
 
-## Regras
+## Rules
 
-- A tela nunca refaz uma conta do motor: ela pede e mostra.
-- Texto importado entra como texto, nunca como HTML. A política de segurança da página continua `default-src 'self'`.
-- O motor atende um pedido por vez, inclusive os silenciosos. Não peça um cálculo que ninguém vai ver.
-- Uma área nova ganha uma pasta própria e só reaproveita o que está em `comum`.
-- `tests/tree-window-tests.mjs` testa a Árvore na janela real (busca, ficha, alocar, remover, atributo, teclado, desfazer, tamanhos de janela), comparando com um segundo motor. O mapa é o desenho atual de `screen/js/tree`, carregado por `src/arvore/desenho.ts`.
-- Todos os números e Comparar: `node tests/compare-window-tests.mjs build.xml outra-build.xml pasta-de-capturas` (janela real). Use uma outra build da mesma versão da árvore para testar o mapa colorido e uma de versão diferente para testar o aviso.
-- `tests/create-window-tests.mjs` e `tests/update-window-tests.mjs`: criar item do zero e atualizar do jogo na janela real.
-- `tests/overlay-window-tests.mjs`: abre a janela de preço sobre o jogo pelo atalho (o texto do item é enviado como o aplicativo faz) e grava capturas; as respostas do site de trade são simuladas.
+- The screen never redoes a calculation of the engine: it asks and shows.
+- Imported text enters as text, never as HTML. The page security policy stays `default-src 'self'`.
+- The engine serves one request at a time, silent ones included. Do not ask for a calculation nobody will see.
+- A new area gets its own folder and only reuses what is in `common`.
+- `tests/tree-window-tests.mjs` tests the Tree in the real window (search, details, allocate, remove, attribute, keyboard, undo, window sizes), comparing with a second engine. The map is the current drawing of `screen/js/tree`, loaded by `src/tree/drawing.ts`.
+- All numbers and Compare: `node tests/compare-window-tests.mjs build.xml other-build.xml captures-folder` (real window). Use another build of the same tree version to test the colored map and one of a different version to test the warning.
+- `tests/create-window-tests.mjs` and `tests/update-window-tests.mjs`: create an item from scratch and update from the game in the real window.
+- `tests/overlay-window-tests.mjs`: opens the price window over the game with the shortcut (the item text is sent as the app does) and saves screenshots; the trade site answers are simulated.

@@ -1,7 +1,7 @@
 // Search of an item on the game's trade site. The window builds the link; the page opens inside the app, in the Trade tab.
 import { host } from '../bridge/host';
 import type { Item } from '../bridge/types';
-import { itemClass } from '../comum/catalog';
+import { itemClass } from '../common/catalog';
 import { startTradeEffects } from './effects';
 
 // The item class of the catalogue -> the category of the trade site, for a search that takes any base of the same kind

@@ -2,16 +2,16 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Item } from './bridge/types';
 import { host } from './bridge/host';
-import { fromTradeSite } from './comum/item-pt';
-import { ImportarCodigo, ImportarPoe } from './builds/Importar';
+import { fromTradeSite } from './common/item-pt';
+import { ImportCode, ImportPoe } from './builds/ImportDialogs';
 import { actions, getStore, isDirty, notice, useStore, type Store } from './builds/store';
-import { Btn, Live, Menu, Tabs, say } from './comum/pecas';
-import { Avisos, warningCount } from './avisos/Avisos';
-import { Equipamento } from './equipamento/Equipamento';
-import { Gemas } from './gemas/Gemas';
-import { Arvore } from './arvore/Arvore';
-import { Numeros } from './numeros/Numeros';
-import { Comparar } from './comparar/Comparar';
+import { Btn, Live, Menu, Tabs, say } from './common/widgets';
+import { Notices, warningCount } from './notices/Notices';
+import { Equipment } from './equipment/Equipment';
+import { Gems } from './gems/Gems';
+import { Tree } from './tree/Tree';
+import { Numbers } from './numbers/Numbers';
+import { Compare } from './compare/Compare';
 import { tradeLink } from './trade/trade';
 import { TradeView } from './trade/TradeView';
 
@@ -65,12 +65,12 @@ export function App() {
   let area: ReactNode;
   if (tab === 'trade') area = <main id="main" className="solo"><TradeView url={address} covered={menu || !!importing} onOpened={opened} /></main>;
   else if (!ready) area = <main id="main" className="solo"><Stage s={s} onImport={setImporting} /></main>;
-  else if (tab === 'equip') area = <Equipamento key={s.opened} build={b} was={s.previous} busy={s.busy} onTrade={item => void trade(item)} incoming={incoming} onTaken={() => setIncoming(null)} />;
-  else if (tab === 'gems') area = <Gemas key={s.opened} opened={s.opened} build={b} was={s.previous} busy={s.busy} />;
-  else if (tab === 'tree') area = <Arvore key={s.opened} opened={s.opened} build={b} was={s.previous} busy={s.busy} />;
-  else if (tab === 'numbers') area = <main id="main" className="solo"><Numeros build={b} was={s.previous} change={s.lastChange} busy={s.busy} /></main>;
-  else if (tab === 'compare' && s.other) area = <Comparar build={b} other={s.other} opened={s.opened} busy={s.busy} />;
-  else if (tab === 'warnings') area = <main id="main" className="solo"><Avisos build={b} lost={s.lost} /></main>;
+  else if (tab === 'equip') area = <Equipment key={s.opened} build={b} was={s.previous} busy={s.busy} onTrade={item => void trade(item)} incoming={incoming} onTaken={() => setIncoming(null)} />;
+  else if (tab === 'gems') area = <Gems key={s.opened} opened={s.opened} build={b} was={s.previous} busy={s.busy} />;
+  else if (tab === 'tree') area = <Tree key={s.opened} opened={s.opened} build={b} was={s.previous} busy={s.busy} />;
+  else if (tab === 'numbers') area = <main id="main" className="solo"><Numbers build={b} was={s.previous} change={s.lastChange} busy={s.busy} /></main>;
+  else if (tab === 'compare' && s.other) area = <Compare build={b} other={s.other} opened={s.opened} busy={s.busy} />;
+  else if (tab === 'warnings') area = <main id="main" className="solo"><Notices build={b} lost={s.lost} /></main>;
   else area = <main id="main" className="solo"><div className="stage"><div><h2 className="sub">{tabs.find(t => t.id === tab)!.label}</h2><p>Esta área ainda não foi refeita. Por enquanto ela só existe na versão atual do aplicativo.</p></div><Btn onClick={() => setTab('equip')}>Ir para o equipamento</Btn></div></main>;
 
   return <><a className="skip" href="#main" onClick={e => { e.preventDefault(); (document.getElementById('mid') ?? document.getElementById('main'))?.focus(); }}>Pular para o conteúdo</a>
@@ -83,5 +83,5 @@ export function App() {
     {area}
     {s.notice && <div className={`notice app-notice ${s.notice.error ? 'bad' : 'info'}`} role={s.notice.error ? 'alert' : 'status'}><p>{s.notice.text}</p>{s.notice.action && <Btn onClick={s.notice.action.run}>{s.notice.action.label}</Btn>}<Btn kind="ghost" onClick={() => notice('')}>Fechar</Btn></div>}
     <Live />
-    {importing === 'code' && <ImportarCodigo onClose={closeImport} />}{importing === 'poe' && <ImportarPoe onClose={closeImport} />}</>;
+    {importing === 'code' && <ImportCode onClose={closeImport} />}{importing === 'poe' && <ImportPoe onClose={closeImport} />}</>;
 }

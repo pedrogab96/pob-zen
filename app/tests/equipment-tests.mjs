@@ -16,9 +16,9 @@ for (const slot of s0.items) {
     const p = await e.request('item_swap_preview', { slot: slot.slot, id });
     slowest = Math.max(slowest, performance.now() - t);
     const again = await e.request('weapon_set', { set: s0.weaponSet });
-    assert.equal(key(again), key(s0), `a prévia em ${slot.slot} mudou a build`);
+    assert.equal(key(again), key(s0), `the preview in ${slot.slot} changed the build`);
     const real = await e.request('item_swap', { slot: slot.slot, id });
-    assert.deepEqual(numbers(p.after), numbers(real.numbers), `prévia diferente da troca em ${slot.slot}`);
+    assert.deepEqual(numbers(p.after), numbers(real.numbers), `preview differs from the swap in ${slot.slot}`);
     if (p.damage) assert.equal(p.damage.after.text, real.skill.text);
     leaves += p.leaves.length; swaps++;
     await e.request('open', { xml: s0.xml, name: 'teste' });

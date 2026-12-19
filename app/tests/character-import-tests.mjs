@@ -37,18 +37,18 @@ try {
   assert.equal(r.class, 'Monk');
   assert.equal(r.ascendancy, 'Acolyte of Chayula');
   assert.equal(r.level, 90);
-  assert.ok(r.points[0][0] > 50, 'passivas alocadas: ' + r.points[0]);
+  assert.ok(r.points[0][0] > 50, 'allocated passives: ' + r.points[0]);
   const reopened = await request('open', { xml: r.xml, name: 'Teste' });
   assert.deepEqual(reopened.points, r.points);
   // The character is remembered the way Path of Building does (SHA-1 of the name), so the build can be updated from the game later.
   const hash = createHash('sha1').update('Teste').digest('hex');
   assert.equal(r.importHash, hash);
-  assert.equal(reopened.importHash, hash, 'o hash volta ao salvar e reabrir');
+  assert.equal(reopened.importHash, hash, 'the hash returns on saving and reopening');
   assert.match(r.xml, new RegExp('lastCharacterHash="' + hash + '"'));
-  console.log('PASSOU  personagem importado:', r.class, r.ascendancy, 'nível', r.level, 'pontos', r.points.map(p => p.join('/')).join(' '));
+  console.log('PASSED  character imported:', r.class, r.ascendancy, 'level', r.level, 'pontos', r.points.map(p => p.join('/')).join(' '));
 
-  await assert.rejects(request('character_import', { character: 'isso não é json', name: 'x', who: 'x' }), /Não consegui importar/);
+  await assert.rejects(request('character_import', { character: 'this is not json', name: 'x', who: 'x' }), /Não consegui importar/);
   const after = await request('open', { xml: r.xml, name: 'Teste' });
   assert.deepEqual(after.points, r.points);
-  console.log('PASSOU  personagem inválido dá erro e a build anterior continua');
+  console.log('PASSED  invalid character gives an error and the previous build stays');
 } finally { python.kill(); }
