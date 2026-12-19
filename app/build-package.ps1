@@ -1,6 +1,6 @@
 ﻿# Builds the app's ready folder in dist\OficinaDeBuilds, with the official engine inside.
 # -Engine and -Out build a test package with another engine version without touching the app's package.
-param([string]$Engine = (Get-Content (Join-Path $PSScriptRoot 'engine-version.txt') -TotalCount 1).Trim(), [string]$Out = 'OficinaDeBuilds')
+param([string]$Engine = (Get-Content (Join-Path $PSScriptRoot 'engine-version.txt') -TotalCount 1).Trim(), [string]$Out = 'OficinaDeBuilds', [switch]$Release)
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot "..\motores\$Engine"
 if (-not (Test-Path (Join-Path $source 'src\Launch.lua'))) { throw "Engine $Engine not found in $source." }
@@ -27,7 +27,8 @@ Remove-Item (Join-Path $dist 'engine-next') -Recurse -Force -ErrorAction Silentl
 Copy-Item (Join-Path $PSScriptRoot 'ENGINE-LICENSE.md') $dist
 # Copies to test with: the app starts looking for builds here. Copies saved later stay intact.
 $builds = Join-Path $dist 'builds'
-if (-not (Test-Path $builds)) { Copy-Item (Join-Path $PSScriptRoot '..\..\..\Shared\poe2-app\builds-teste') $builds -Recurse }
+$samples = Join-Path $PSScriptRoot '..\..\..\Shared\poe2-app\builds-teste'
+if (-not (Test-Path $builds)) { if ((Test-Path $samples) -and -not $Release) { Copy-Item $samples $builds -Recurse } else { New-Item -ItemType Directory $builds | Out-Null } }
 Remove-Item (Join-Path $dist '*.pdb'), (Join-Path $dist 'Microsoft*.xml'), (Join-Path $dist 'Microsoft.Web.WebView2.Wpf.dll') -ErrorAction SilentlyContinue
 Write-Output "Pronto: $dist"
 exit 0
