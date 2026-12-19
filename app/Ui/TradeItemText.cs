@@ -14,6 +14,14 @@ static class TradeItemText
 
     static string Clean(string? text) => Markup.Replace(text ?? "", "$1").Trim();
 
+    // A mod is plain text on one version of the site and an object with a "description" (and its kind in "domain") on the other.
+    static (string Text, string Domain) ModOf(JsonNode? mod) => mod switch
+    {
+        JsonObject o => (Clean((string?)o["description"]), (string?)o["domain"] ?? ""),
+        JsonValue v when v.TryGetValue<string>(out var s) => (Clean(s), ""),
+        _ => ("", ""),
+    };
+
     public static string? From(JsonNode item)
     {
         var typeLine = Clean((string?)item["typeLine"]);
@@ -39,7 +47,11 @@ static class TradeItemText
         foreach (var (key, tag) in new[] { ("enchantMods", " (enchant)"), ("runeMods", " (rune)"), ("implicitMods", " (implicit)"),
             ("fracturedMods", " (fractured)"), ("desecratedMods", " (desecrated)"), ("craftedMods", " (crafted)"), ("explicitMods", "") })
             foreach (var mod in item[key]?.AsArray() ?? [])
-                mods.Add(Clean((string?)mod) + tag);
+            {
+                var (line, domain) = ModOf(mod);
+                if (line == "") continue;
+                mods.Add(line + (tag != "" ? tag : domain is "fractured" or "desecrated" ? $" ({domain})" : ""));
+            }
         sections.Add(mods);
 
         foreach (var section in sections.Where(s => s.Count > 0))

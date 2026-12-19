@@ -59,7 +59,9 @@ const Trade = (() => {
     function open(item, effect = []) {
       if (!item) return;
       const rows = item.lines.filter(l => !l.rune).map(l => { const value = valueOf(l.text); return { text: l.text, value, min: value, max: null, on: true }; });
-      session = { item, effect, rows, broad: false, status: 'available', listedOption: 'any', currencyOption: 'any', useBase: true, category: null, rarityOption: item.rarity.toLowerCase(), levelMin: null, levelMax: null, serial: 0, state: 'form', answer: null, name: item.name.replace(', ' + item.baseName, '') };
+      // The item's total Energy Shield: off until picked, because it already counts the affixes below.
+      const shield = item.energyShield ? { text: 'Energy Shield total: ' + item.energyShield, value: item.energyShield, min: item.energyShield, max: null, on: false } : null;
+      session = { item, effect, rows, shield, broad: false, status: 'available', listedOption: 'any', currencyOption: 'any', useBase: true, category: null, rarityOption: item.rarity.toLowerCase(), levelMin: null, levelMax: null, serial: 0, state: 'form', answer: null, name: item.name.replace(', ' + item.baseName, '') };
       draw();
       // Like the overlay: any base of the same kind until the name is clicked. A unique, and a kind the site does not know, always go by the base.
       const mine = session;
@@ -72,7 +74,7 @@ const Trade = (() => {
 
     function setBroad(on) {
       session.broad = on;
-      for (const row of session.rows) row.min = on ? lowered(row.value) : row.value;
+      for (const row of [session.shield, ...session.rows]) if (row) row.min = on ? lowered(row.value) : row.value;
       draw();
     }
 
@@ -81,7 +83,8 @@ const Trade = (() => {
       const key = `${session.name}|${++session.serial}`;
       Object.assign(session, { key, state: 'wait', answer: null, inBrowser });
       const filters = session.rows.filter(r => r.on).map(r => ({ text: r.text, min: number(r.min), max: number(r.max) }));
-      Host.send('tradeSearch', { key, name: session.name, baseName: session.item.baseName, rarity: session.item.rarity, status: session.status, useBase: session.useBase, category: session.category, rarityOption: session.rarityOption, listedOption: session.listedOption, currencyOption: session.currencyOption, levelMin: number(session.levelMin), levelMax: number(session.levelMax), filters, linkOnly: inBrowser });
+      const shield = session.shield?.on ? { shieldMin: number(session.shield.min), shieldMax: number(session.shield.max) } : {};
+      Host.send('tradeSearch', { key, name: session.name, baseName: session.item.baseName, rarity: session.item.rarity, status: session.status, useBase: session.useBase, category: session.category, rarityOption: session.rarityOption, listedOption: session.listedOption, currencyOption: session.currencyOption, levelMin: number(session.levelMin), levelMax: number(session.levelMax), ...shield, filters, linkOnly: inBrowser });
       draw();
     }
 
@@ -113,7 +116,7 @@ const Trade = (() => {
 
     function draw() {
       if (!session) return;
-      const { item, rows } = session;
+      const { item, rows, shield } = session;
       const all = h('button', { class: 'trade-text', onclick: () => { const on = !rows.every(r => r.on); for (const row of rows) row.on = on; draw(); } });
       const syncAll = () => { all.textContent = rows.every(r => r.on) ? 'Desmarcar todos' : 'Marcar todos'; };
       syncAll();
@@ -136,9 +139,9 @@ const Trade = (() => {
             h('div', {}, h('span', {}, 'Nível do item'), h('div', { class: 'trade-range' }, field('Nível mínimo do item', 'mín', session.levelMin, v => { session.levelMin = v; }), field('Nível máximo do item', 'máx', session.levelMax, v => { session.levelMax = v; }))),
             h('div', {}, h('span', {}, 'Listado há'), picker('Listado há', LISTED, session.listedOption, filter('listedOption')))),
           h('section', { 'aria-label': 'Afixos' },
-            rows.length === 0 ? h('p', { class: 'hint' }, 'Este item não tem afixos. A busca será só pelo nome ou tipo.')
-              : [h('div', { class: 'trade-mods-head' }, all, h('span', {}, 'mín'), h('span', {}, 'máx')),
-                h('ul', { class: 'trade-mods' }, rows.map(row => h('li', {},
+            rows.length === 0 && !shield ? h('p', { class: 'hint' }, 'Este item não tem afixos. A busca será só pelo nome ou tipo.')
+              : [h('div', { class: 'trade-mods-head' }, rows.length > 0 ? all : h('span', {}), h('span', {}, 'mín'), h('span', {}, 'máx')),
+                h('ul', { class: 'trade-mods' }, [shield, ...rows].filter(Boolean).map(row => h('li', {},
                   h('label', {}, h('input', { type: 'checkbox', checked: row.on, onchange: e => { row.on = e.target.checked; syncAll(); } }), h('span', {}, row.text)),
                   row.value != null && field('Mínimo de ' + row.text, 'mín', row.min, v => { row.min = v; }),
                   row.value != null && field('Máximo de ' + row.text, 'máx', row.max, v => { row.max = v; }))))]),

@@ -20,7 +20,7 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
     readonly HttpClient http = Client();
     readonly SemaphoreSlim turn = new(1, 1);
     readonly Dictionary<string, (DateTime at, JsonObject answer)> kept = new();
-    DateTime lastCall = DateTime.MinValue, blockedUntil = DateTime.MinValue;
+    DateTime lastSearch = DateTime.MinValue, blockedUntil = DateTime.MinValue;
     string? league;
     Dictionary<string, List<(string id, string type, bool local)>>? stats;
     HashSet<string>? gearBases;
@@ -94,15 +94,27 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
         var kind = new JsonObject();
         if ((string?)spec["rarityOption"] is { } rarity and not "any") kind["rarity"] = new JsonObject { ["option"] = rarity };
         if ((bool?)spec["useBase"] == false && (string?)spec["category"] is { } category) kind["category"] = new JsonObject { ["option"] = category };
+        if (spec["quality"] is JsonObject quality && quality.Count > 0) kind["quality"] = quality.DeepClone(); // "Item Quality" is a type filter of the site
         var level = new JsonObject();
         if (spec["levelMin"] is { } levelMin) level["min"] = levelMin.DeepClone();
         if (spec["levelMax"] is { } levelMax) level["max"] = levelMax.DeepClone();
         if (level.Count > 0) kind["ilvl"] = level;
+        var shield = new JsonObject();
+        if (spec["shieldMin"] is { } shieldMin) shield["min"] = shieldMin.DeepClone();
+        if (spec["shieldMax"] is { } shieldMax) shield["max"] = shieldMax.DeepClone();
         var sale = new JsonObject();
         if ((string?)spec["listedOption"] is { } listed and not "any") sale["indexed"] = new JsonObject { ["option"] = listed };
         if ((string?)spec["currencyOption"] is { } payIn and not "any") sale["price"] = new JsonObject { ["option"] = payIn };
         var groups = new JsonObject();
         if (kind.Count > 0) groups["type_filters"] = new JsonObject { ["filters"] = kind };
+        var gearFilters = new JsonObject();
+        if (shield.Count > 0) gearFilters["es"] = shield;
+        // weapon figures, each { min, max }: dps, pdps, edps, crit, aps
+        if (spec["weapon"] is JsonObject weapon)
+            foreach (var key in new[] { "dps", "pdps", "edps", "crit", "aps" })
+                if (weapon[key] is JsonObject range && range.Count > 0) gearFilters[key] = range.DeepClone();
+        if (gearFilters.Count > 0) groups["equipment_filters"] = new JsonObject { ["filters"] = gearFilters };
+        if ((bool?)spec["corrupted"] is { } corrupted) groups["misc_filters"] = new JsonObject { ["filters"] = new JsonObject { ["corrupted"] = new JsonObject { ["option"] = corrupted ? "true" : "false" } } };
         if (sale.Count > 0) groups["trade_filters"] = new JsonObject { ["filters"] = sale };
         if (groups.Count > 0) query["filters"] = groups;
         if (filters.Count > 0) query["stats"] = new JsonArray(new JsonObject { ["type"] = "and", ["filters"] = filters });
@@ -113,6 +125,7 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
             return new JsonObject { ["total"] = 0, ["league"] = league, ["listings"] = new JsonArray(), ["missing"] = missing, ["divine"] = new JsonArray(),
                 ["link"] = $"https://www.pathofexile.com/trade2/search/poe2/{Uri.EscapeDataString(league!)}?q={Uri.EscapeDataString(body2.ToJsonString())}" };
 
+        var rates = RatesOrNull(); // poe.ninja answers while the trade site thinks
         var search = await Send(HttpMethod.Post, Trade + "search/poe2/" + Uri.EscapeDataString(league!), body2.ToJsonString());
         if (search == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
         var found = JsonNode.Parse(search)!;
@@ -120,12 +133,12 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
         var ids = found["result"]!.AsArray().Take(Shown).Select(x => (string)x!).ToList();
         var listings = new JsonArray();
         var divine = new JsonArray();
-        Dictionary<string, double>? worth = null;
-        try { worth = await WorthInDivine(); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
-        for (var from = 0; from < ids.Count; from += FetchAtOnce)
+        var worth = await rates;
+        // The pages of listings are asked together: each call takes the site about 2.5 s, so one after the other doubled the wait.
+        var pages = await Task.WhenAll(Enumerable.Range(0, (ids.Count + FetchAtOnce - 1) / FetchAtOnce).Select(n =>
+            Send(HttpMethod.Get, $"{Trade}fetch/{string.Join(',', ids.Skip(n * FetchAtOnce).Take(FetchAtOnce))}?query={(string)found["id"]!}&realm=poe2", null, spaced: false)));
+        foreach (var fetched in pages)
         {
-            var part = string.Join(',', ids.Skip(from).Take(FetchAtOnce));
-            var fetched = await Send(HttpMethod.Get, $"{Trade}fetch/{part}?query={(string)found["id"]!}&realm=poe2", null);
             if (fetched == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
             foreach (var entry in JsonNode.Parse(fetched)!["result"]!.AsArray())
             {
@@ -263,7 +276,7 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
         var ids = found["result"]!.AsArray().Take(Listings).Select(x => (string)x!).ToList();
         if (ids.Count == 0) return new JsonObject { ["total"] = 0, ["league"] = league, ["divine"] = new JsonArray() };
 
-        var fetched = await Send(HttpMethod.Get, $"{Trade}fetch/{string.Join(',', ids)}?query={(string)found["id"]!}&realm=poe2", null);
+        var fetched = await Send(HttpMethod.Get, $"{Trade}fetch/{string.Join(',', ids)}?query={(string)found["id"]!}&realm=poe2", null, spaced: false);
         if (fetched == null) return Error("O site do jogo pediu para esperar. Tente de novo em instantes.");
         var worth = await WorthInDivine();
         var prices = new JsonArray();
@@ -284,6 +297,11 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
 
     static JsonObject Error(string text) => new() { ["error"] = text };
 
+    async Task<Dictionary<string, double>?> RatesOrNull()
+    {
+        try { return await WorthInDivine(); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return null; }
+    }
+
     /// <summary>Value of one unit of each currency, in divine, from poe.ninja. Divine is worth 1.</summary>
     async Task<Dictionary<string, double>> WorthInDivine()
     {
@@ -295,14 +313,19 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
     }
 
     /// <summary>One call to the trade site, spaced from the last one. Null when the site says to wait (the wait is kept).</summary>
-    async Task<string?> Send(HttpMethod method, string url, string? body)
+    async Task<string?> Send(HttpMethod method, string url, string? body, bool spaced = true)
     {
-        var spare = Gap - (DateTime.UtcNow - lastCall);
-        if (spare > TimeSpan.Zero) await Task.Delay(spare);
+        // Spaced from the START of the last spaced call, not from its end: the site takes seconds to answer, which already is the pause.
+        // The site counts searches (5 per 10 s) and page fetches (12 per 4 s) apart, so fetches are not spaced; a "wait" answer is still obeyed.
+        if (spaced)
+        {
+            var spare = Gap - (DateTime.UtcNow - lastSearch);
+            if (spare > TimeSpan.Zero) await Task.Delay(spare);
+            lastSearch = DateTime.UtcNow;
+        }
         using var request = new HttpRequestMessage(method, url);
         if (body != null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(request);
-        lastCall = DateTime.UtcNow;
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             var seconds = response.Headers.RetryAfter?.Delta?.TotalSeconds ?? 60;

@@ -5,6 +5,13 @@ $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot "..\motores\$Engine"
 if (-not (Test-Path (Join-Path $source 'src\Launch.lua'))) { throw "Motor $Engine não encontrado em $source." }
 $dist = Join-Path $PSScriptRoot "dist\$Out"
+# The new screen (React + TypeScript) is checked and built into screen\app first.
+Push-Location (Join-Path $PSScriptRoot 'web')
+try {
+    if (-not (Test-Path 'node_modules')) { npm ci; if ($LASTEXITCODE) { throw 'Não consegui instalar as dependências da tela.' } }
+    npm run build
+    if ($LASTEXITCODE) { throw 'A tela não compilou.' }
+} finally { Pop-Location }
 # "dotnet publish" only adds files: clear the old screen first, or files removed from the source would stay in the package.
 Remove-Item (Join-Path $dist 'screen'), (Join-Path $dist 'bridge') -Recurse -Force -ErrorAction SilentlyContinue
 dotnet publish (Join-Path $PSScriptRoot 'Oficina.csproj') -c Release --self-contained false -o $dist -v quiet

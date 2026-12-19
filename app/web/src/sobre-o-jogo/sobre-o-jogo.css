@@ -1,0 +1,33 @@
+/* The price window over the game: the page has no backing, so the game shows around it. Only the places with fields and the title bar are dark. */
+body.overlay-page{margin:0;background:transparent;overflow-x:hidden;overflow-y:auto;scrollbar-width:none}
+/* The window does not scroll: the sheet keeps its size and only the list of listings scrolls. */
+body.overlay-page .pw-win{height:100vh;grid-template-rows:auto auto minmax(160px,1fr)}
+body.overlay-page .pw-res{min-height:0;grid-template-rows:auto auto minmax(0,1fr)}
+body.overlay-page #pwOut{min-height:0;overflow-y:auto;scrollbar-color:#474538 transparent;align-content:start}
+body.overlay-page .pw thead th{position:sticky;top:0;z-index:1}
+body.overlay-page .pw-win{background:none}
+body.overlay-page .pw-bar{width:528px;margin:0;background:var(--n1);border-radius:4px}
+body.overlay-page .pw-res{padding:8px;background:var(--n1);border-radius:4px}
+@container (max-width:551px){body.overlay-page .pw-bar{width:100%}}
+body.overlay-page .pw{width:100%;max-width:552px}
+.pw-bar{cursor:move;user-select:none} .pw-bar button{cursor:pointer}
+.pw-name button.pw-base{min-height:26px}
+.pw-effect{margin:0 0 2px;padding:0 12px;list-style:none;color:#9494FF;text-align:center;font:var(--fs-sheet)/17px var(--sheet)}
+.pw-flag-warn{display:block}
+.pw-hint{padding:0 12px 2px;text-align:center;color:#8F8F8F;font:.75rem/16px var(--font)}
+.pw :is(th,td):first-child{width:124px} .coin small{font-size:.6875rem}
+
+.aff>.tl.two{padding-left:12px;font-size:.6875rem;letter-spacing:-.02em;white-space:nowrap}
+.pw-mid.fact.state button{padding:0 10px;min-height:24px;border:1px solid transparent;border-radius:2px;background:none;color:#8F8F8F;font:inherit;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;text-decoration:line-through}
+.pw-mid.fact.state button[aria-pressed=true]{background:#ffffff1f;text-decoration:none}
+.pw-mid.fact.state button.ok[aria-pressed=true]{color:#9494FF} .pw-mid.fact.state button.bad[aria-pressed=true]{color:#FF7A7A}
+.pw-mid.fact.state button:hover{border-color:#6B6957}
+/* Before an item arrives: the title bar and the note, both 528px wide and centred in the window. */
+body.overlay-page .pw-empty{height:auto;grid-template-columns:528px;grid-template-rows:none}
+body.overlay-page .pw-empty .pw-hint{margin:0;padding:20px 16px;background:var(--n1);border-radius:4px;font-size:.8125rem}
+@container (max-width:551px){body.overlay-page .pw-empty{grid-template-columns:minmax(0,1fr)}}
+.pw-mid.fact.state{display:flex;justify-content:center}
+body.overlay-page .pw-res{align-self:start;max-height:100%}
+/* The notes under the name sit in the same 400px column as the name and the lines. */
+#pwSheet>:is(.pw-hint,.pw-effect){box-sizing:border-box;width:400px}
+@container (max-width:551px){#pwSheet>:is(.pw-hint,.pw-effect){width:100%}}

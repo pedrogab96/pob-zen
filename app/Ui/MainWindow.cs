@@ -29,19 +29,20 @@ sealed class MainWindow : Form
     readonly TradeOverlay tradeOverlay;
     readonly TradeBrowser tradeBrowser;
 
-    public MainWindow(IEngine engine, BuildFiles files, string? initialFile)
+    public MainWindow(IEngine engine, BuildFiles files, string? initialFile, bool classic = false)
     {
         this.engine = engine;
         this.files = files;
         this.initialFile = initialFile;
-        screen = new WebScreen(view);
+        screen = classic ? new WebScreen(view) : new WebScreen(view, "app/index.html"); // the old screen stays one option away
         dialogs = new Dialogs(this);
         tradePrice = new TradePrice(message => { PostToScreen(message); tradeOverlay!.Post(message); }, Path.Combine(DataFolder, "trade"));
-        tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()));
+        tradeOverlay = new TradeOverlay(m => _ = tradePrice.SearchAsync(m.AsObject()), classic);
         tradeBrowser = new TradeBrowser(this, DataFolder,
             text => PostToScreen(new JsonObject { ["type"] = "tradeItemText", ["text"] = text }), ReportError,
             percent => PostToScreen(new JsonObject { ["type"] = "tradeZoom", ["percent"] = percent }),
-            address => PostToScreen(new JsonObject { ["type"] = "tradeAddress", ["url"] = address }));
+            address => PostToScreen(new JsonObject { ["type"] = "tradeAddress", ["url"] = address }),
+            found => PostToScreen(new JsonObject { ["type"] = "tradeListings", ["items"] = new JsonArray(found.Select(x => (JsonNode?)new JsonObject { ["id"] = x.Id, ["text"] = x.Text }).ToArray()) }));
         poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
 
         Text = AppInfo.Title;
@@ -141,6 +142,8 @@ sealed class MainWindow : Form
             if (!(bool)m["visible"]!) { tradeBrowser.Hide(); return; }
             tradeBrowser.Show(new Rectangle((int)m["x"]!, (int)m["y"]!, (int)m["w"]!, (int)m["h"]!), (string?)m["url"]);
         })));
+        router.On("tradeEffects", m => BeginInvoke(new Action(() => tradeBrowser.ShowEffects(m["items"]!.AsArray()))));
+        router.On("tradeRefresh", _ => BeginInvoke(new Action(tradeBrowser.Refresh)));
         router.On("tradeNav", m => BeginInvoke(new Action(() =>
         {
             if ((string?)m["url"] is { } url) tradeBrowser.Navigate(url); else tradeBrowser.Go((string)m["action"]!);
