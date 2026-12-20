@@ -123,7 +123,8 @@ export interface HostEvents {
   tradeZoom: { percent: number };
 }
 // The line written on a listing of the trade site: what it would change in the open build.
-export interface TradeEffect { id: string; text: string; hint?: string; tone: 'better' | 'worse' | 'mixed' | 'same' | 'info' }
+// damage / ehp / gain are the percent changes (gain = both added), for the page to sort its rows; missing when the item could not be compared.
+export interface TradeEffect { id: string; text: string; hint?: string; damage?: number | null; ehp?: number | null; gain?: number; tone: 'better' | 'worse' | 'mixed' | 'same' | 'info' }
 export interface TradeListing { amount: number; currency: string; ilvl?: number | null; account?: string | null; character?: string | null; indexed: string }
 export interface TradeAnswer { key: string; link?: string; missing?: string[]; error?: string; listings: TradeListing[]; total: number; league?: string }
 export interface HostMessages {

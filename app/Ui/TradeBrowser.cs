@@ -30,7 +30,8 @@ sealed class TradeBrowser
             note.title = fx.hint || '';
             if (note.dataset.tone !== fx.tone) { note.dataset.tone = fx.tone; note.style.color = colors[fx.tone] || colors.info; }
           };
-          const mark = () => document.querySelectorAll('.resultset .row[data-id]').forEach(row => {
+          const mark = () => { markRows(); sortRows(); };
+          const markRows = () => document.querySelectorAll('.resultset .row[data-id]').forEach(row => {
             if (getComputedStyle(row).position === 'static') row.style.position = 'relative';
             paint(row);
             paintWorth(row);
@@ -88,6 +89,34 @@ sealed class TradeBrowser
               chip.append(value, name);
               note.appendChild(chip);
             }
+          };
+          // Sorting the rows by what they would change in the build. Only the order they are SHOWN in changes (CSS "order"): the site's own page is not rearranged,
+          // so it keeps working. Rows with no number (not compared yet, or not comparable) stay at the end, in the site's order.
+          const SORTS = { site: 'Ordem do site', gain: 'Maior ganho de DPS + EHP juntos', damage: 'Maior ganho de DPS', ehp: 'Maior ganho de EHP' };
+          let sortBy = 'site';
+          const sortRows = () => {
+            const set = document.querySelector('.resultset'); if (!set) return;
+            let bar = document.querySelector('.oficina-sort');
+            if (!bar || !set.parentElement.contains(bar)) {
+              bar?.remove();
+              bar = document.createElement('label'); bar.className = 'oficina-sort';
+              bar.style.cssText = 'display:flex;align-items:center;justify-content:flex-end;gap:8px;position:sticky;top:0;z-index:60;padding:6px 10px;background:rgba(15,17,21,.95);border-bottom:1px solid #3a3f4a;color:#d8d3c4;font-size:14px';
+              const text = document.createElement('span'); text.textContent = 'Ordenar por';
+              const pick = document.createElement('select');
+              pick.style.cssText = 'padding:4px 8px;background:#1a1d23;color:#f0e9d6;border:1px solid #5a5f6a;border-radius:3px;font-size:14px';
+              for (const [key, label] of Object.entries(SORTS)) { const o = document.createElement('option'); o.value = key; o.textContent = label; pick.appendChild(o); }
+              pick.value = sortBy; pick.onchange = () => { sortBy = pick.value; sortRows(); };
+              bar.append(text, pick);
+              set.parentElement.insertBefore(bar, set);
+            }
+            const rows = [...set.querySelectorAll('.row[data-id]')];
+            const sorted = sortBy !== 'site';
+            set.style.display = sorted ? 'flex' : ''; set.style.flexDirection = sorted ? 'column' : '';
+            [...set.children].forEach(c => { if (!c.matches('.row[data-id]')) c.style.order = sorted ? '100000' : ''; });
+            if (!sorted) { rows.forEach(r => { if (r.style.order) r.style.order = ''; }); return; }
+            const value = r => { const v = effects[r.dataset.id]?.[sortBy]; return typeof v === 'number' ? v : null; };
+            const ranked = rows.map((r, i) => ({ r, i, v: value(r) })).sort((a, b) => (a.v === null) - (b.v === null) || (b.v ?? 0) - (a.v ?? 0) || a.i - b.i);
+            ranked.forEach((x, n) => { const o = String(n + 1); if (x.r.style.order !== o) x.r.style.order = o; });
           };
           window.__oficinaPrices = (list, rates) => { Object.assign(prices, list); if (rates) worth = rates; mark(); };
           window.__oficinaEffects = list => { for (const fx of list) effects[fx.id] = fx; mark(); };

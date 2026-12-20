@@ -37,7 +37,7 @@ function describe(r: PastePreview): Omit<TradeEffect, 'id'> {
   const up = [g.damage, g.ehp].some(v => v !== null && v >= TINY), down = [g.damage, g.ehp].some(v => v !== null && v <= -TINY);
   const at = r.slots.find(s => s.slot === r.slot);
   if (at && r.slots.length > 1) parts.push(`em ${placeName(at)}`);
-  return { text: parts.join(' · '), tone: up && down ? 'mixed' : up ? 'better' : down ? 'worse' : 'same' };
+  return { text: parts.join(' · '), damage: g.damage, ehp: g.ehp, gain: score(g), tone: up && down ? 'mixed' : up ? 'better' : down ? 'worse' : 'same' };
 }
 
 async function compare(text: string): Promise<Omit<TradeEffect, 'id'>> {
