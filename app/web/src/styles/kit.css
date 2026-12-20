@@ -537,7 +537,7 @@ dialog.gm{width:min(980px,calc(100vw - 32px))} .gm .pick-in{height:min(720px,cal
 
 /* ---------- Tree: controls and panels (pilot 04) ---------- */
 /* The map drawing is the app's. The colours repeat its own; the word and the number repeat the colour. */
-:root{--tree-w:340px;--t-free:#5d6573;--t-on:#63beff;--t-w1:#dd0022;--t-w2:#33ff77;--t-w3:#40a0ff;--t-found:#ffd84d;--t-path:#5aff78;--t-lost:#ff463c}
+:root{--tree-w:340px;--t-free:#5d6573;--t-on:#63beff;--t-w1:#dd0022;--t-w2:#33ff77;--t-w3:#474473;--t-found:#ffd84d;--t-path:#5aff78;--t-lost:#ff463c}
 @media (min-width:1500px) and (min-height:890px){:root{--tree-w:370px}} @media (min-width:2300px) and (min-height:1100px){:root{--tree-w:420px}}
 .tree-pts{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s2);align-items:center} .tree-pts .pt{width:auto;min-height:var(--ctl);border-color:var(--line);font-variant-numeric:tabular-nums} .tree-pts .pt>span{margin:0} .tree-pts p.pt{border-color:transparent;padding:0 var(--s2)} .tree-pts button.pt.s3::before{background:var(--t-w3)}
 .tree-pts .pt.over b{color:var(--worse)}
@@ -548,7 +548,7 @@ dialog.gm{width:min(980px,calc(100vw - 32px))} .gm .pick-in{height:min(720px,cal
 .tree-tip strong,.tree-name{font:var(--fs-sheet)/var(--lh-sheet) var(--sheet);color:var(--text);overflow-wrap:anywhere}
 .tree-fx{display:grid;gap:3px;color:var(--mod)} .tree-fx .better{color:var(--better)} .tree-fx .worse{color:var(--worse)} .tree-fx.plain{color:var(--text)}
 .tree-bar{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s4);align-items:center;justify-content:space-between} .tree-key{display:flex;flex-wrap:wrap;gap:2px var(--s3)} .tree-key li{display:flex;align-items:center;gap:6px}
-.tree-key i{display:grid;place-items:center;width:13px;height:13px;border-radius:50%;border:2px solid transparent;font:700 9px/1 var(--font);color:#fff} .tree-key .free{border-color:var(--t-free)} .tree-key .on{background:var(--t-on)} .tree-key .w1{background:var(--t-w1)} .tree-key .w2{background:var(--t-w2);color:#04210e} .tree-key .found{border-color:var(--t-found)} .tree-key .path{border-color:var(--t-path)} .tree-key .lost{border-color:var(--t-lost)}
+.tree-key i{display:grid;place-items:center;width:13px;height:13px;border-radius:50%;border:2px solid transparent;font:700 9px/1 var(--font);color:#fff} .tree-key .free{border-color:var(--t-free)} .tree-key .on{background:var(--t-on)} .tree-key .w1{background:var(--t-w1)} .tree-key .w2{background:var(--t-w2);color:#04210e} .tree-key .w3{background:var(--t-w3)} .tree-key .found{border-color:var(--t-found)} .tree-key .path{border-color:var(--t-path)} .tree-key .lost{border-color:var(--t-lost)}
 .tree-zoom{display:flex;gap:var(--s1);margin-left:auto}
 .tree-find{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s2);min-height:0;padding:var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)} .tree-find .field{max-width:none} .tree-find .q{display:flex;gap:var(--s1)} .tree-find .q .input{flex:1;min-width:0}
 #hits{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s2);min-height:0} #hits:empty{display:none}

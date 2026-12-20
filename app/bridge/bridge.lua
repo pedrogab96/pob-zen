@@ -553,7 +553,13 @@ end
 function commands.character_import(p)
 	local previousXml, previousName = lastXml, lastName
 	local ok, e = pcall(function()
-		loadBuildFromJSON(p.character)
+		-- Same as loadBuildFromJSON, but the passives come first: a two-handed weapon in the second hand is only valid when the tree has Giant's Blood,
+		-- and the engine checks that while the item goes in, so with the items first the weapon of the second hand was dropped.
+		__mainObject__.main:SetMode("BUILD", false, "")
+		runCallback("OnFrame")
+		local input = require("dkjson").decode(p.character)
+		build.importTab:ImportPassiveTreeAndJewels(input)
+		build.importTab:ImportItemsAndSkills(input)
 		raiseEnginePrompt()
 		if not build.targetVersion then error("O motor não conseguiu montar a build desse personagem.", 0) end
 		recalculate()

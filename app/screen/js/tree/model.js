@@ -13,7 +13,7 @@ const TreeModel = (() => {
       ascendLineFaded: 'rgba(0, 0, 0, 0.35)', ascendArcFaded: 'rgba(107, 90, 46, 0.5)',
       jewelRing: 'rgba(140, 200, 255, 0.6)',
       // Lines of the weapon sets (WeaponSet1, WeaponSet2, WeaponSet3), the same colours as PoB: dark red, light green, blue.
-      weaponSet: { 1: '#dd0022', 2: '#33ff77', 3: '#40a0ff' },
+      weaponSet: { 1: '#dd0022', 2: '#33ff77', 3: '#474473' },
       // The gold rim of the ascendancy nodes and their start diamond.
       compareMine: 'rgba(255, 170, 60, 0.95)', compareOther: 'rgba(225, 90, 255, 0.95)',
       rim: 'rgba(201, 166, 74, 0.95)', rimFaded: 'rgba(107, 90, 46, 0.6)', rimDark: 'rgba(12, 10, 6, 0.9)',

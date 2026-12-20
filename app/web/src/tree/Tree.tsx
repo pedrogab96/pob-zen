@@ -13,7 +13,7 @@ import { dropMarks, forgetTree, holdMarks, infoOf, knownInfo, paint, syncOpened,
 import { freeText, nameOf, overflow } from './passive';
 
 const memo = { opened: -1, mode: 0, chosen: null as number | null, fresh: true };
-const KEY: [string, string, string?][] = [['free', 'livre'], ['on', 'na build'], ['w1', 'armas 1', '1'], ['w2', 'armas 2', '2'], ['found', 'encontrada'], ['path', 'caminho'], ['lost', 'sai junto']];
+const KEY: [string, string, string?][] = [['free', 'livre'], ['on', 'na build'], ['w1', 'armas 1', '1'], ['w2', 'armas 2', '2'], ['w3', 'armas 3', '3'], ['found', 'encontrada'], ['path', 'caminho'], ['lost', 'sai junto']];
 type Ask = { n: MapNode; attribute?: string } | null;
 
 export function Tree({ build, was, busy, opened }: { build: BuildState; was: BuildState | null; busy: boolean; opened: number }) {

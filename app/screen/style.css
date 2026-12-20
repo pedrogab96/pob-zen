@@ -185,7 +185,7 @@ tr.changed { background: var(--raised); }
 .tree-modes .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .tree-modes .set1 { background: #dd0022; }
 .tree-modes .set2 { background: #33ff77; }
-.tree-modes .set3 { background: #40a0ff; }
+.tree-modes .set3 { background: #474473; }
 .tree-modes .hint { flex: 1 1 100%; margin: 0; }
 .tree-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .tree-search label { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
