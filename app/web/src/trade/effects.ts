@@ -43,12 +43,12 @@ function describe(r: PastePreview): Omit<TradeEffect, 'id'> {
 async function compare(text: string): Promise<Omit<TradeEffect, 'id'>> {
   let en = text;
   try { en = (await english(await fromTradeSite(text))).text; } catch { /* the text goes in as the site wrote it */ }
-  let r = await engine.ask('item_preview', { text: en }, { quiet: true });
+  let r = await engine.ask('item_preview', { text: en, quality20: true }, { quiet: true });
   // An item that fits two places (rings, weapons): keep the place where it helps most.
   if (!r.damage?.after && r.slots.length > 1) {
     let best: PastePreview | null = null;
     for (const s of r.slots) {
-      const one = await engine.ask('item_preview', { text: en, slot: s.slot }, { quiet: true });
+      const one = await engine.ask('item_preview', { text: en, slot: s.slot, quality20: true }, { quiet: true });
       if (one.damage?.after && (!best || score(gainOf(one)) > score(gainOf(best)))) best = one;
     }
     if (best) r = best;
