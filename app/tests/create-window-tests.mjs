@@ -11,7 +11,9 @@ const idle = () => w.until("!document.querySelector('.state').textContent.includ
 const shot = name => w.shot(`${out}/${name}.png`);
 const state = () => w.run("document.querySelector('.state').textContent");
 await w.until("document.querySelectorAll('#mid .slot').length > 5"); await w.size(1360, 860); await idle(); await w.sleep(500);
-const empty = await w.run("(document.querySelector('.slot.empty[data-slot=Gloves]') ?? document.querySelector('.slot.empty'))?.dataset.slot"); assert.ok(empty, 'the test build needs an empty slot');
+// Flasks, charms and jewels have no bases to make from nothing (no rare version), so only the other empty places can be used.
+const empty = await w.run("(document.querySelector('.slot.empty[data-slot=Gloves]') ?? [...document.querySelectorAll('.slot.empty')].find(s => !/^(Flask|Charm|Jewel)/.test(s.dataset.slot)))?.dataset.slot");
+assert.ok(empty, 'the test build needs an empty place that takes a base (not a flask, charm or jewel): take the gloves off the build and try again');
 const places = await w.run("[...document.querySelectorAll('.slot.empty')].map(s => s.dataset.slot)");
 console.log('empty slots:', places.join(', '), '| usando', empty);
 const slotSel = `.slot[data-slot=${JSON.stringify(empty)}]`;
