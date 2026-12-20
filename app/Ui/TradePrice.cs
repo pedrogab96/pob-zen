@@ -297,6 +297,20 @@ sealed class TradePrice(Action<JsonObject> post, string folder)
 
     static JsonObject Error(string text) => new() { ["error"] = text };
 
+    Dictionary<string, double>? shownRates;
+    DateTime ratesAt;
+
+    /// <summary>The rates for the trade page: value of one unit of each currency in divine, kept for ten minutes. Null when poe.ninja or the league is not available.</summary>
+    public async Task<Dictionary<string, double>?> RatesAsync()
+    {
+        if (shownRates != null && DateTime.UtcNow - ratesAt < Keep) return shownRates;
+        try { if (await League() == null) return null; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return null; }
+        var fresh = await RatesOrNull();
+        if (fresh != null) { shownRates = fresh; ratesAt = DateTime.UtcNow; }
+        return fresh ?? shownRates;
+    }
+
     async Task<Dictionary<string, double>?> RatesOrNull()
     {
         try { return await WorthInDivine(); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return null; }

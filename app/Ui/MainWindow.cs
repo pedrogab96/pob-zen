@@ -43,6 +43,7 @@ sealed class MainWindow : Form
             percent => PostToScreen(new JsonObject { ["type"] = "tradeZoom", ["percent"] = percent }),
             address => PostToScreen(new JsonObject { ["type"] = "tradeAddress", ["url"] = address }),
             found => PostToScreen(new JsonObject { ["type"] = "tradeListings", ["items"] = new JsonArray(found.Select(x => (JsonNode?)new JsonObject { ["id"] = x.Id, ["text"] = x.Text }).ToArray()) }));
+        tradeBrowser.Rates = tradePrice.RatesAsync;
         poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
 
         Text = AppInfo.Title;

@@ -32,6 +32,7 @@ sealed class TradeBrowser
           const mark = () => document.querySelectorAll('.resultset .row[data-id]').forEach(row => {
             if (getComputedStyle(row).position === 'static') row.style.position = 'relative';
             paint(row);
+            paintWorth(row);
             if (row.querySelector('.oficina-copy')) return;
             const b = document.createElement('button');
             b.className = 'oficina-copy'; b.textContent = 'Copiar para o app';
@@ -39,6 +40,50 @@ sealed class TradeBrowser
             b.onclick = e => { e.stopPropagation(); window.chrome.webview.postMessage({ copy: row.dataset.id }); };
             row.appendChild(b);
           });
+          // The price of each listing in chaos, exalted and divine: the app sends {id: {amount, currency}} and the value of each currency in divine (poe.ninja).
+          const prices = {}; let worth = null;
+          const NAMES = { chaos: 'Caos', exalted: 'Exalted', divine: 'Divine' };
+          const fmt = n => n.toLocaleString('pt-BR', { maximumFractionDigits: n < 1 ? 3 : n < 100 ? 2 : 0 });
+          // One color per currency (text on the dark row: all of them above 7:1); rgb is for the tinted pill behind it.
+          const TONES = { chaos: ['#ff9a5c', '255,154,92'], exalted: ['#ffd45e', '255,212,94'], divine: ['#8fd3ff', '143,211,255'] };
+          // [{coin, text}] for the currencies the listing is not already priced in. Empty when a rate is missing.
+          const equivalent = row => {
+            const p = prices[row.dataset.id];
+            if (!worth || !p || !(worth[p.currency] > 0)) return [];
+            return Object.keys(NAMES).filter(c => c !== p.currency && worth[c] > 0).map(c => ({ coin: c, value: fmt(p.amount * worth[p.currency] / worth[c]) }));
+          };
+          const paintWorth = row => {
+            const list = equivalent(row);
+            let note = row.querySelector('.oficina-worth');
+            if (list.length === 0) { note?.remove(); return; }
+            const sig = list.map(x => x.coin + x.value).join('|');
+            if (note && note.dataset.sig === sig) return;
+            if (!note) {
+              note = document.createElement('div');
+              note.className = 'oficina-worth'; note.setAttribute('role', 'note'); note.title = 'Valor convertido com as cotações do poe.ninja';
+              const price = row.querySelector('[data-field="price"], .price');
+              if (price) { note.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:8px 0 2px;padding:0;font-size:15px;line-height:1.3'; note.style.fontFamily = getComputedStyle(price).fontFamily; price.insertAdjacentElement('afterend', note); }
+              else { note.style.cssText = 'position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:50;display:flex;gap:6px;font-size:15px;line-height:1.3'; row.appendChild(note); }
+            }
+            note.dataset.sig = sig;
+            note.setAttribute('aria-label', 'Equivale a ' + list.map(x => x.value + ' ' + NAMES[x.coin]).join(' e '));
+            note.replaceChildren();
+            const lead = document.createElement('span');
+            lead.textContent = '≈'; lead.style.cssText = 'color:#b8b0a0'; lead.setAttribute('aria-hidden', 'true');
+            note.appendChild(lead);
+            for (const x of list) {
+              const chip = document.createElement('span');
+              const [color, rgb] = TONES[x.coin];
+              chip.style.cssText = 'display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap;padding:3px 10px;border-radius:12px;color:' + color + ';background:rgba(' + rgb + ',.14);border:1px solid rgba(' + rgb + ',.55)';
+              const value = document.createElement('strong');
+              value.textContent = x.value; value.style.cssText = 'font-weight:700';
+              const name = document.createElement('span');
+              name.textContent = NAMES[x.coin];
+              chip.append(value, name);
+              note.appendChild(chip);
+            }
+          };
+          window.__oficinaPrices = (list, rates) => { Object.assign(prices, list); if (rates) worth = rates; mark(); };
           window.__oficinaEffects = list => { for (const fx of list) effects[fx.id] = fx; mark(); };
           new MutationObserver(mark).observe(document, { childList: true, subtree: true });
           mark();
@@ -53,6 +98,8 @@ sealed class TradeBrowser
     readonly Action<string> onAddress;
     readonly Action<IReadOnlyList<(string Id, string Text)>> onListings;
     readonly Dictionary<string, JsonNode> listings = new();
+    /// <summary>The value of one unit of each currency in divine, to show every price in chaos, exalted and divine. Without it the prices stay as the sellers wrote them.</summary>
+    public Func<Task<Dictionary<string, double>?>>? Rates { get; set; }
     WebView2? view;
     string? pendingUrl;
 
@@ -136,6 +183,17 @@ sealed class TradeBrowser
         if (found.Count > 0) onListings(found);
     }
 
+    /// <summary>Hands the price of each listing, and the rates to convert it, to the page.</summary>
+    async Task ShowPrices(JsonObject prices)
+    {
+        if (prices.Count == 0 || Rates == null || view?.CoreWebView2 is not { } core) return;
+        var worth = await Rates();
+        if (worth == null) return;
+        var rates = new JsonObject();
+        foreach (var (coin, value) in worth) rates[coin] = value;
+        _ = core.ExecuteScriptAsync("window.__oficinaPrices && window.__oficinaPrices(" + prices.ToJsonString() + "," + rates.ToJsonString() + ")");
+    }
+
     public void Dispose() => view?.Dispose();
 
     void Configure(CoreWebView2 core)
@@ -167,6 +225,7 @@ sealed class TradeBrowser
             if (response.StatusCode != 200) return;
             var json = JsonNode.Parse(await new StreamReader(await response.GetContentAsync()).ReadToEndAsync());
             var loaded = new List<string>();
+            var prices = new JsonObject();
             foreach (var entry in json?["result"]?.AsArray() ?? [])
             {
                 var id = (string?)entry?["id"];
@@ -175,8 +234,11 @@ sealed class TradeBrowser
                 if (listings.Count > 500) listings.Clear();
                 listings[id] = item.DeepClone();
                 loaded.Add(id);
+                if (entry?["listing"]?["price"] is { } price && price["amount"] != null && price["currency"] != null)
+                    prices[id] = new JsonObject { ["amount"] = price["amount"]!.DeepClone(), ["currency"] = price["currency"]!.DeepClone() };
             }
             SendListings(loaded);
+            await ShowPrices(prices);
         }
         catch { /* a listing that cannot be read just has no copy button result */ }
     }
