@@ -14,6 +14,7 @@ import { Numbers } from './numbers/Numbers';
 import { Compare } from './compare/Compare';
 import { tradeLink } from './trade/trade';
 import { TradeView } from './trade/TradeView';
+import { UpdateNotice } from './update/Update';
 
 type Import = 'code' | 'poe' | null;
 
@@ -81,7 +82,8 @@ export function App() {
       <Btn kind="primary" disabled={!ready || locked || (!isDirty(s) && !!s.filePath)} onClick={() => actions.save(false)}>Salvar</Btn></header>
     <Tabs label="Áreas da build" tabs={tabs} value={tab} onChange={setTab} controls="main" />
     {area}
-    {s.notice && <div className={`notice app-notice ${s.notice.error ? 'bad' : 'info'}`} role={s.notice.error ? 'alert' : 'status'}><p>{s.notice.text}</p>{s.notice.action && <Btn onClick={s.notice.action.run}>{s.notice.action.label}</Btn>}<Btn kind="ghost" onClick={() => notice('')}>Fechar</Btn></div>}
+    <div className="app-notices"><UpdateNotice />
+    {s.notice && <div className={`notice app-notice ${s.notice.error ? 'bad' : 'info'}`} role={s.notice.error ? 'alert' : 'status'}><p>{s.notice.text}</p>{s.notice.action && <Btn onClick={s.notice.action.run}>{s.notice.action.label}</Btn>}<Btn kind="ghost" onClick={() => notice('')}>Fechar</Btn></div>}</div>
     <Live />
     {importing === 'code' && <ImportCode onClose={closeImport} />}{importing === 'poe' && <ImportPoe onClose={closeImport} />}</>;
 }

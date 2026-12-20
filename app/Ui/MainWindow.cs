@@ -28,6 +28,7 @@ sealed class MainWindow : Form
     readonly ItemOverlay overlay = new();
     readonly TradeOverlay tradeOverlay;
     readonly TradeBrowser tradeBrowser;
+    readonly Updater updater;
 
     public MainWindow(IEngine engine, BuildFiles files, string? initialFile, bool classic = false)
     {
@@ -45,6 +46,8 @@ sealed class MainWindow : Form
             found => PostToScreen(new JsonObject { ["type"] = "tradeListings", ["items"] = new JsonArray(found.Select(x => (JsonNode?)new JsonObject { ["id"] = x.Id, ["text"] = x.Text }).ToArray()) }));
         tradeBrowser.Rates = tradePrice.RatesAsync;
         poe = new PoeAccount(Path.Combine(DataFolder, "poe-oauth.json"), Path.Combine(DataFolder, "poe-token.bin"), Path.Combine(DataFolder, "poe-cache.json"));
+
+        updater = new Updater(PostToScreen);
 
         Text = AppInfo.Title;
         ClientSize = new Size(1360, 860);
@@ -102,10 +105,17 @@ sealed class MainWindow : Form
         router.On("screenReady", _ =>
         {
             engine.Start();
+            Task.Run(updater.CheckAsync); // a newer release shows a notice; nothing happens unless the user presses the button
             if (initialFile != null) OpenBuild(initialFile, remember: false);
             else if (LastBuildPath() is { } last) OpenBuild(last, remember: false); // reopens the build of the last session, if its file is still there
             else if (LastSnapshot() is { } snap) PostToScreen(new JsonObject { ["type"] = "file", ["path"] = "", ["name"] = snap.Name, ["xml"] = snap.Xml, ["compare"] = false }); // a build imported by code or from the game
         });
+        router.On("updateInstall", _ => BeginInvoke(new Action(async () => await updater.DownloadAsync())));
+        router.On("updateApply", _ => BeginInvoke(new Action(() =>
+        {
+            if (!CanDiscardChanges("Atualizar fecha o aplicativo. Fechar mesmo assim?")) return; // the notice stays: the person can save and press the button again
+            if (updater.Apply()) { session.HasUnsavedChanges = false; Close(); }
+        })));
         router.On("rememberBuild", m => RememberSnapshot((string)m["name"]!, (string)m["xml"]!));
         router.On("engine", m => engine.Send(m["data"]!.ToJsonString()));
         router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });

@@ -121,6 +121,7 @@ export interface HostEvents {
   tradeItemText: { text: string }; // the "copy to the app" button of the trade site
   tradeListings: { items: { id: string; text: string }[] }; // the listings the trade site loaded, as item text
   tradeZoom: { percent: number };
+  updateAvailable: { version: string; current: string; notes: string[] }; updateProgress: { percent: number; step: 'download' | 'unpack' }; updateError: { text: string }; updateReady: object;
 }
 // The line written on a listing of the trade site: what it would change in the open build.
 // damage / ehp / gain are the percent changes (gain = both added), for the page to sort its rows; missing when the item could not be compared.
@@ -128,6 +129,7 @@ export interface TradeEffect { id: string; text: string; hint?: string; damage?:
 export interface TradeListing { amount: number; currency: string; ilvl?: number | null; account?: string | null; character?: string | null; indexed: string }
 export interface TradeAnswer { key: string; link?: string; missing?: string[]; error?: string; listings: TradeListing[]; total: number; league?: string }
 export interface HostMessages {
+  updateInstall: object; updateApply: object;
   overlay: { title: string; lines: string[] }; tradeOverlay: { item: Item; lines: string[] };
   overlayReady: object; overlayClose: object; overlayDrag: object;
   screenReady: object; engine: { data: object }; restartEngine: object; pending: { value: boolean };

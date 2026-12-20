@@ -1,6 +1,6 @@
 /* What only the real app needs, on top of the kit and of the pilots' frame. */
 #root{display:contents}
-#main{grid-row:3} .app-notice{grid-row:4;margin:0 var(--s4) var(--s3)}
+#main{grid-row:3} .app-notices{grid-row:4;display:grid;gap:var(--s2);margin:0 var(--s4)} .app-notices:not(:empty){margin-bottom:var(--s3)} .update-notes{padding:var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);display:grid;gap:var(--s2)} .update-notes ul{display:grid;gap:var(--s2);padding-left:var(--s4);list-style:disc} .update-notice progress{vertical-align:middle;width:140px;margin:0 var(--s2)}
 .trade-view{display:grid;grid-template-rows:auto minmax(0,1fr);gap:var(--s2);min-height:0;height:100%} .trade-view .input{flex:1;min-width:160px;width:auto} .trade-area{min-height:200px;background:var(--panel);border:1px solid var(--raised)}
 .notices{width:min(860px,100%);margin:0 auto;display:grid;gap:var(--s3);align-content:start} .notices section{display:grid;gap:var(--s2)} .notices ul{display:grid;gap:var(--s2)} .notices .warn-card{display:grid;gap:var(--s1);padding:var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)} .notices .names{display:flex;flex-wrap:wrap;gap:2px var(--s4);color:var(--weak);overflow-wrap:anywhere} .notices .names.lines{display:grid;color:var(--mod)}
 .dialog-field{max-width:none;margin:var(--s3)} .dialog-field textarea{padding:var(--s2);resize:vertical} .dialog-field select[size]{min-height:180px;padding:var(--s1)}
