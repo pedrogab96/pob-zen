@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { host } from '../bridge/host';
 import { Btn } from '../common/widgets';
 
+let pageAddress = ''; // the address the site is really on: kept here so the field can always get it back, also after a visit to another tab
+
 export function TradeView({ url, covered, onOpened }: { url: string | null; covered: boolean; onOpened(): void }) {
-  const area = useRef<HTMLDivElement>(null), [address, setAddress] = useState(''), [zoom, setZoom] = useState(100);
+  const area = useRef<HTMLDivElement>(null), [address, setAddress] = useState(pageAddress), [zoom, setZoom] = useState(100);
   useEffect(() => {
-    host.on('tradeAddress', m => { if (document.activeElement?.id !== 'tradeAddress') setAddress(m.url); });
+    host.on('tradeAddress', m => { pageAddress = m.url; if (document.activeElement?.id !== 'tradeAddress') setAddress(m.url); });
     host.on('tradeZoom', m => setZoom(m.percent));
   }, []);
   useEffect(() => {
@@ -22,11 +24,11 @@ export function TradeView({ url, covered, onOpened }: { url: string | null; cove
   // Back on this tab the build may have changed since the rows were written: ask for them again.
   useEffect(() => { if (!covered) host.send('tradeRefresh', {}); }, [covered]);
   const nav = (action: string) => host.send('tradeNav', { action });
-  const go = () => { const t = address.trim(); if (t) host.send('tradeNav', { url: (/^https?:\/\//i.test(t) ? t : 'https://' + t).replace(/^http:/i, 'https:') }); };
+  const go = () => { const t = address.trim(); if (!t) return setAddress(pageAddress); host.send('tradeNav', { url: (/^https?:\/\//i.test(t) ? t : 'https://' + t).replace(/^http:/i, 'https:') }); };
   return <div className="trade-view">
     <div className="tools" role="group" aria-label="Navegação do site de trade">
       <Btn onClick={() => nav('back')}>Voltar</Btn><Btn onClick={() => nav('forward')}>Avançar</Btn><Btn onClick={() => nav('reload')}>Recarregar</Btn>
-      <input id="tradeAddress" className="input" aria-label="Endereço" value={address} onChange={e => setAddress(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
+      <input id="tradeAddress" className="input" aria-label="Endereço" value={address} onChange={e => setAddress(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') go(); else if (e.key === 'Escape') { setAddress(pageAddress); e.currentTarget.select(); } }} onBlur={() => setAddress(pageAddress)} />
       <span className="acts" role="group" aria-label="Zoom"><Btn aria-label="Diminuir zoom" onClick={() => nav('zoomOut')}>−</Btn><Btn onClick={() => nav('zoomReset')}>{zoom}%</Btn><Btn aria-label="Aumentar zoom" onClick={() => nav('zoomIn')}>+</Btn></span>
     </div><div className="trade-area" ref={area} /></div>;
 }
