@@ -26,6 +26,8 @@ sealed class MainWindow : Form
     readonly string? initialFile;
     GameHotkey? gameHotkey;
     readonly ItemOverlay overlay = new();
+    readonly WorthLabels worthLabels = new();
+    readonly ScreenWorth screenWorth = new(Path.Combine(AppContext.BaseDirectory, "screen", "catalog", "pt.json"));
     readonly TradeOverlay tradeOverlay;
     readonly TradeBrowser tradeBrowser;
     readonly Updater updater;
@@ -64,13 +66,15 @@ sealed class MainWindow : Form
         Load += async (_, _) => await Prepare();
         HandleCreated += (_, _) => gameHotkey ??= new GameHotkey(Handle);
         FormClosing += (_, e) => e.Cancel = !CanDiscardChanges("Fechar mesmo assim?");
-        FormClosed += (_, _) => { engine.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); tradeOverlay.Dispose(); tradeBrowser.Dispose(); };
+        FormClosed += (_, _) => { engine.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); worthLabels.Dispose(); tradeOverlay.Dispose(); tradeBrowser.Dispose(); };
     }
 
     protected override void WndProc(ref Message m)
     {
         base.WndProc(ref m);
-        if (m.Msg == GameHotkey.WmHotkey) _ = ShowGameItem(store: (int)m.WParam == GameHotkey.StoreId);
+        if (m.Msg != GameHotkey.WmHotkey) return;
+        if ((int)m.WParam == GameHotkey.ScreenId) _ = ShowScreenWorth();
+        else _ = ShowGameItem(store: (int)m.WParam == GameHotkey.StoreId);
     }
 
     /// <summary>The shortcuts in the game: copy the item under the mouse, then show a card over the game with its price and effect (Ctrl+D)
@@ -81,6 +85,18 @@ sealed class MainWindow : Form
         if (text == null) { overlay.ShowItem("Nenhum item", ["Pare o mouse sobre o item e aperte o atalho de novo."]); return; }
         overlay.ShowItem(store ? "Guardando o item na build…" : "Lendo o item…", ["Um momento."]);
         PostToScreen(new JsonObject { ["type"] = "gameItem", ["text"] = text, ["store"] = store });
+    }
+
+    /// <summary>Ctrl+Shift+F: reads the game's screen and writes the market value beside each item it names (the Expedition book of rune shapes, the Ritual). Again hides them.</summary>
+    async Task ShowScreenWorth()
+    {
+        if (worthLabels.Visible) { worthLabels.Hide(); return; }
+        overlay.Hide();
+        await Task.Delay(80); // the card must be gone before the screen is looked at
+        var read = await screenWorth.ReadAsync();
+        if (read.Problem != null) { overlay.ShowItem("Valores da tela", [read.Problem]); return; }
+        if (read.Labels.Count == 0) { overlay.ShowItem("Nada para valorizar", ["Abra o livro de Formas Rúnicas (Expedição) ou a tela do Ritual e aperte Ctrl+Shift+F."]); return; }
+        worthLabels.ShowLabels(read.Area, read.Labels);
     }
 
     static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OficinaDeBuilds");
