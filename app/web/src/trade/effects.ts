@@ -33,7 +33,7 @@ function describe(r: PastePreview): Omit<TradeEffect, 'id'> {
   const g = gainOf(r), parts: string[] = [];
   if (g.damage !== null) parts.push(Math.abs(g.damage) < TINY ? 'Dano igual' : `Dano ${signed(g.damage)}`);
   if (g.ehp !== null) parts.push(Math.abs(g.ehp) < TINY ? 'EHP igual' : `EHP ${signed(g.ehp)}`);
-  if (parts.length === 0) return { text: 'Sem comparação para este item.', tone: 'info' };
+  if (parts.length === 0) return { text: 'Sem comparação', tone: 'info' };
   const up = [g.damage, g.ehp].some(v => v !== null && v >= TINY), down = [g.damage, g.ehp].some(v => v !== null && v <= -TINY);
   const at = r.slots.find(s => s.slot === r.slot);
   if (at && r.slots.length > 1) parts.push(`em ${placeName(at)}`);
@@ -67,7 +67,7 @@ async function work() {
       for (const listing of queue.splice(0, BATCH)) {
         let effect: Omit<TradeEffect, 'id'>;
         if (!mine) effect = { text: 'Abra uma build para ver o efeito.', tone: 'info' };
-        else try { effect = await compare(listing.text); } catch (e) { effect = { text: e instanceof Error && e.message ? 'Não consegui comparar: ' + e.message.slice(0, 80) : 'Não consegui comparar este item.', tone: 'info' }; }
+        else try { effect = await compare(listing.text); } catch (e) { effect = { text: 'Sem comparação', hint: e instanceof Error && e.message ? e.message.slice(0, 160) : 'Não consegui comparar este item.', tone: 'info' }; }
         if (getStore().current !== mine) { queue.unshift(listing); continue; } // the build changed meanwhile: this answer is old
         batch.push({ id: listing.id, ...effect }); cache.set(listing.id, { id: listing.id, ...effect });
       }

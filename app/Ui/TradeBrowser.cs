@@ -22,11 +22,12 @@ sealed class TradeBrowser
             if (!note) {
               note = document.createElement('div');
               note.className = 'oficina-effect'; note.setAttribute('role', 'status');
-              note.style.cssText = 'position:absolute;left:6px;bottom:6px;z-index:50;max-width:30%;padding:3px 8px;background:rgba(15,17,21,.92);border:1px solid #3a3f4a;border-radius:3px;font-size:12px;line-height:1.3';
+              note.style.cssText = 'position:absolute;left:6px;bottom:6px;z-index:50;max-width:30%;padding:2px 8px;background:rgba(15,17,21,.92);border:1px solid #3a3f4a;border-radius:3px;font-size:12px;line-height:1.3';
               row.appendChild(note);
             }
             // Only when it changed: writing the text is itself a change the observer below sees, and would repeat forever.
             if (note.textContent !== fx.text) note.textContent = fx.text;
+            note.title = fx.hint || '';
             if (note.dataset.tone !== fx.tone) { note.dataset.tone = fx.tone; note.style.color = colors[fx.tone] || colors.info; }
           };
           const mark = () => document.querySelectorAll('.resultset .row[data-id]').forEach(row => {
@@ -49,14 +50,15 @@ sealed class TradeBrowser
           // [{coin, text}] for the currencies the listing is not already priced in. Empty when a rate is missing.
           const equivalent = row => {
             const p = prices[row.dataset.id];
-            if (!worth || !p || !(worth[p.currency] > 0)) return [];
+            if (!worth || !p || !(worth[p.currency] > 0)) return null;
             return Object.keys(NAMES).filter(c => c !== p.currency && worth[c] > 0).map(c => ({ coin: c, value: fmt(p.amount * worth[p.currency] / worth[c]) }));
           };
           const paintWorth = row => {
             const list = equivalent(row);
             let note = row.querySelector('.oficina-worth');
-            if (list.length === 0) { note?.remove(); return; }
-            const sig = list.map(x => x.coin + x.value).join('|');
+            if (list && list.length === 0) { note?.remove(); return; }
+            if (!list && !prices[row.dataset.id]) { note?.remove(); return; }
+            const sig = list ? list.map(x => x.coin + x.value).join('|') : 'sem';
             if (note && note.dataset.sig === sig) return;
             if (!note) {
               note = document.createElement('div');
@@ -66,8 +68,12 @@ sealed class TradeBrowser
               else { note.style.cssText = 'position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:50;display:flex;gap:6px;font-size:15px;line-height:1.3'; row.appendChild(note); }
             }
             note.dataset.sig = sig;
-            note.setAttribute('aria-label', 'Equivale a ' + list.map(x => x.value + ' ' + NAMES[x.coin]).join(' e '));
             note.replaceChildren();
+            if (!list) {
+              note.setAttribute('aria-label', 'Sem conversão'); note.style.color = '#9aa0ab'; note.textContent = 'Sem conversão'; note.title = 'Cotação indisponível agora (poe.ninja) para ' + prices[row.dataset.id].currency;
+              return;
+            }
+            note.setAttribute('aria-label', 'Equivale a ' + list.map(x => x.value + ' ' + NAMES[x.coin]).join(' e '));
             const lead = document.createElement('span');
             lead.textContent = '≈'; lead.style.cssText = 'color:#b8b0a0'; lead.setAttribute('aria-hidden', 'true');
             note.appendChild(lead);
@@ -187,11 +193,11 @@ sealed class TradeBrowser
     async Task ShowPrices(JsonObject prices)
     {
         if (prices.Count == 0 || Rates == null || view?.CoreWebView2 is not { } core) return;
-        var worth = await Rates();
-        if (worth == null) return;
+        Dictionary<string, double>? worth = null;
+        try { worth = await Rates(); } catch { /* no rates now: the rows say so instead of showing nothing */ }
         var rates = new JsonObject();
-        foreach (var (coin, value) in worth) rates[coin] = value;
-        _ = core.ExecuteScriptAsync("window.__oficinaPrices && window.__oficinaPrices(" + prices.ToJsonString() + "," + rates.ToJsonString() + ")");
+        foreach (var (coin, value) in worth ?? new()) rates[coin] = value;
+        _ = core.ExecuteScriptAsync("window.__oficinaPrices && window.__oficinaPrices(" + prices.ToJsonString() + "," + (worth == null ? "null" : rates.ToJsonString()) + ")");
     }
 
     public void Dispose() => view?.Dispose();
