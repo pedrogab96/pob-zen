@@ -243,10 +243,10 @@ sealed class MainWindow : Form
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>"Salvar" writes to the file the build came from (<paramref name="path"/>); with no file, or for "Salvar como", the person chooses one.</summary>
+    /// <summary>"Salvar" writes to the file the build came from (<paramref name="path"/>); with no file it creates one in the "builds" folder next to the program. Only "Salvar como" asks where.</summary>
     void SaveBuild(string buildName, string xml, string path, bool ask)
     {
-        if (ask || path == "")
+        if (ask)
         {
             var chosen = dialogs.ChooseSaveFile(files.SuggestCopyName(buildName), files.Folder);
             if (chosen == null) return;
@@ -254,6 +254,7 @@ sealed class MainWindow : Form
         }
         try
         {
+            if (path == "") path = BuildFiles.NewFilePath(buildName); // "Salvar" never asks; only "Salvar como" does
             BuildFiles.WriteText(path, xml);
             RememberBuild(path);
             PostToScreen(new JsonObject { ["type"] = "saved", ["path"] = path, ["name"] = Path.GetFileNameWithoutExtension(path), ["xml"] = xml });

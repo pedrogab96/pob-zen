@@ -103,19 +103,32 @@ async function compareWith(file: { xml: string; name: string }) {
   if (other && state.current === mine) set({ other });
 }
 
-// Asks the game's website again for the character this build came from. Undo brings the old one back.
-let updating = false;
+// Asks the game's website again for the character this build came from. This is a refresh, not an edit: it replaces the build
+// with no Undo and no "unsaved changes", and keeps its copy up to date by itself (the file it came from, or the remembered copy).
+let updating = false, listening = false;
+async function applyGameUpdate(m: { who: unknown; character: unknown }, base: BuildState) {
+  const file = state.filePath;
+  try {
+    const r = await engine.ask('character_import', { character: m.character, name: state.current?.name ?? base.name, who: m.who }) as BuildState;
+    show(r, { previous: null, other: null, lost: { gems: r.lostGems, passives: r.lostPassives }, history: [], lastChange: '', savedXml: r.xml });
+    if (file) host.send('save', { name: r.name, xml: r.xml, path: file, ask: false });
+    else host.send('rememberBuild', { name: r.name, xml: r.xml });
+    notice('Build atualizada com o personagem do jogo.');
+  } catch (error) {
+    const text = message(error);
+    if (text) notice(text, true);
+  }
+}
 function updateFromGame() {
   const b = state.current;
   if (!b?.importHash || updating || engine.busy()) return;
   updating = true;
   notice('Buscando o personagem no jogo…');
-  host.on('poeUpdated', m => {
-    if (!updating) return;
-    updating = false;
-    void change('Build atualizada do jogo', 'character_import', { character: m.character, name: getStore().current?.name ?? b.name, who: m.who }).then(error => { if (!error) notice('Build atualizada com o personagem do jogo. Você pode desfazer.'); });
-  });
-  host.on('poeError', m => { if (!updating) return; updating = false; notice(m.text, true); });
+  if (!listening) { // one listener for the whole session, not one more per click
+    listening = true;
+    host.on('poeUpdated', m => { if (!updating) return; updating = false; const cur = state.current; if (cur) void applyGameUpdate(m, cur); });
+    host.on('poeError', m => { if (!updating) return; updating = false; notice(m.text, true); });
+  }
   host.send('poeUpdate', { hash: b.importHash });
 }
 

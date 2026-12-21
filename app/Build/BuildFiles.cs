@@ -25,6 +25,20 @@ sealed class BuildFiles
         File.WriteAllText(path, xml);
     }
 
+    /// <summary>Where "Salvar" puts a build that has no file yet, with no question: the "builds" folder next to the program. The name is the build's, made safe and never taking an existing file.</summary>
+    public static string NewFilePath(string buildName)
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "builds");
+        Directory.CreateDirectory(folder);
+        var safe = string.Concat(buildName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim().TrimEnd('.');
+        if (safe.Length == 0) safe = "Build";
+        for (var n = 1; ; n++)
+        {
+            var path = Path.Combine(folder, $"{safe}{(n > 1 ? " " + n : "")}.xml");
+            if (!File.Exists(path)) return path;
+        }
+    }
+
     /// <summary>"Name - editada.xml", then "Name - editada 2.xml", and so on, until a free name is found.</summary>
     public string SuggestCopyName(string buildName)
     {
