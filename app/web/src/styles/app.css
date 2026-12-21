@@ -10,3 +10,4 @@
  .box-err{grid-column:1/-1;color:var(--worse)} .boxes{flex-wrap:wrap} .boxes .input{flex:1 1 24px}
 #pTxt{padding:var(--s2);resize:vertical}
 .seg{align-items:center} .seg>.cap{line-height:1}
+.main-skill{display:grid;gap:var(--s2);margin-bottom:var(--s3)} .main-skill .input{width:100%;min-width:0}

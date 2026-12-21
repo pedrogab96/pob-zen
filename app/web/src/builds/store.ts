@@ -61,7 +61,7 @@ async function openFile(file: { xml: string; name: string; path?: string | null 
   const turn = ++opening, had = state.phase === 'ready' ? state.current : null;
   set({ phase: 'loading', loadingName: file.name, notice: null });
   try {
-    const r = await engine.ask('open', { xml: file.xml, name: file.name });
+    const r = await engine.ask('open', { xml: file.xml, name: file.name, auto: true });
     if (turn !== opening) return;
     show(r, { phase: 'ready', opened: turn, previous: null, other: null, lost: { gems: r.lostGems, passives: r.lostPassives }, history: [], lastChange: '', savedXml: r.xml, filePath: file.path || '' });
     if (!file.path) host.send('rememberBuild', { name: file.name, xml: file.xml }); // no file yet (code or game import): keep a copy so the next start reopens it

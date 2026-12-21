@@ -30,7 +30,7 @@ export interface Gem {
   index: number; id: string; gameId?: string | null; name: string; level: number; quality: number; enabled: boolean; support: boolean;
   readOnly?: boolean; error?: string | null; unsupported?: boolean | null; requirements?: GemNeeds | null; // readOnly: granted by an item or a passive
 }
-export interface SkillGroup { index: number; label?: string | null; source?: string | null; slot?: string | null; enabled: boolean; main?: boolean | null; gems: Gem[] }
+export interface SkillGroup { index: number; label?: string | null; title?: string | null; actives?: string[]; activeIndex?: number; source?: string | null; slot?: string | null; enabled: boolean; main?: boolean | null; gems: Gem[] }
 export interface GemRequirements { ignored?: boolean; attributes: { name: string; required: number; met: boolean; sources: string[] }[] }
 // fits: the engine's answer to "does this support work with a skill of this group?". Absent when the group has no calculated skill.
 export interface GemOption { id: string; gameId?: string | null; name: string; support: boolean; level: number; fits?: boolean | null; unsupported?: boolean; requirements?: GemNeeds | null }
@@ -46,7 +46,7 @@ export interface BuildState {
 export interface Comparison { before: NumberRow[]; after: NumberRow[]; damage: { before: Damage; after: Damage } | null; minion?: boolean | null }
 export interface SwapPreview extends Comparison { slot: string; item?: Item | null; leaves: { slot: string; name: string }[] }
 export interface PreviewSlot { slot: string; label: string; weaponSet?: number | null; item?: string | null; keep?: boolean }
-export interface PastePreview extends Partial<Comparison> { raisable?: boolean; item: Item; slots: PreviewSlot[]; slot?: string | null }
+export interface PastePreview extends Partial<Comparison> { raisable?: boolean; item: Item; slots: PreviewSlot[]; slot?: string | null; skillName?: string }
 export interface EditLine {
   text: string; outside?: boolean; kind?: string; affix?: LineAffix; remove?: number | null;
   range?: { n: number; value: number; span?: string | null } | null; values?: { group: number; i: number } | null;
@@ -79,12 +79,14 @@ export interface Commands {
   passive_allocate: { in: { id: number; mode?: number; attribute?: string }; out: BuildState };
   passive_remove: { in: { id: number; mode?: number }; out: BuildState };
   passive_attribute: { in: { id: number; attribute: string }; out: BuildState };
-  open: { in: { xml: string; name: string }; out: BuildState };
+  open: { in: { xml: string; name: string; auto?: boolean }; out: BuildState };
+  main_skill: { in: { group: number; skill?: number }; out: BuildState };
   item_swap: { in: { slot: string; id: number }; out: BuildState };
   item_swap_preview: { in: { slot: string; id: number }; out: SwapPreview };
   item_text: { in: { slot: string; text: string }; out: BuildState };
   item_edit: { in: { slot: string; text: string; ops?: EditOp[] }; out: EditReply };
-  item_preview: { in: { text: string; slot?: string | null; prefer?: string | null; keep?: boolean; quality20?: boolean }; out: PastePreview };
+  item_preview: { in: { text: string; slot?: string | null; prefer?: string | null; keep?: boolean; quality20?: boolean; group?: number }; out: PastePreview };
+  main_candidates: { in: Record<string, never>; out: { main: number; skills: { group: number; label?: string; name: string; level?: number; n: number; text: string }[] } };
   item_look: { in: { text: string }; out: PastePreview };
   item_paste: { in: { text: string; slot: string; keep?: boolean; quality20?: boolean }; out: BuildState };
   item_bases: { in: { slot: string }; out: { bases: { name: string; label: string; id: string; type: string; level: number }[] } };

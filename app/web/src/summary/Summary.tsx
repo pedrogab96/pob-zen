@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { engine } from '../bridge/engine';
 import type { BuildState, NumberRow, SkillDamage } from '../bridge/types';
-import { getStore } from '../builds/store';
+import { actions, getStore } from '../builds/store';
 import { gemImage } from '../common/catalog';
 import { useNames, type Names } from '../common/names';
 import { difference, formatNumber } from '../common/numbers';
@@ -65,6 +65,23 @@ function Protection({ text }: { text: string }) {
   return rest === 'Immune' ? <>imune</> : <>{value}{rest && <small>{rest} sobra</small>}</>;
 }
 
+// Same lists as the engine's "Main Skill": the gem group that counts for the damage, and which skill of the group when it has more than one.
+function MainSkill({ build }: { build: BuildState }) {
+  const groups = build.skillGroups.filter(g => g.gems.length && g.enabled && g.source !== 'Default Attack');
+  const main = build.skillGroups.find(g => g.main);
+  if (!groups.length) return null;
+  const nameOf = (g: BuildState['skillGroups'][number]) => g.title || g.label || `Grupo ${g.index}`;
+  return <div className="field main-skill"><label htmlFor="mainSkill">Habilidade principal</label>
+    <select id="mainSkill" className="input" value={main?.index ?? ''} onChange={e => { const g = groups.find(x => x.index === Number(e.target.value)); if (g) void actions.change(`Habilidade principal: ${nameOf(g)}`, 'main_skill', { group: g.index }); }}>
+      {!main || !groups.includes(main) ? <option value="" disabled>Escolha uma habilidade</option> : null}
+      {groups.map(g => <option key={g.index} value={g.index}>{nameOf(g)}</option>)}
+    </select>
+    {main?.actives && main.actives.length > 1 && <select className="input" aria-label="Habilidade do grupo" value={main.activeIndex ?? 1} onChange={e => void actions.change(`Habilidade do grupo: ${main.actives![Number(e.target.value) - 1]}`, 'main_skill', { group: main.index, skill: Number(e.target.value) })}>
+      {main.actives.map((a, i) => <option key={i} value={i + 1}>{a}</option>)}
+    </select>}
+  </div>;
+}
+
 let keptOpen = true; // closed by the person, it stays closed
 export function Summary({ build, was, busy }: { build: BuildState; was: BuildState | null; busy: boolean }) {
   const names = useNames(), [skillsOpen, setSkillsOpen] = useState(keptOpen), skills = useSkills(build, skillsOpen), skill = build.skill, enemy = build.enemy;
@@ -78,6 +95,7 @@ export function Summary({ build, was, busy }: { build: BuildState; was: BuildSta
   }), ...(enemy.quests ? [`${enemy.quests} recompensas de missão`] : [])];
   return <div className="summary" role="group" aria-label="Resumo da build" aria-busy={busy}>
     <section aria-label="Dano"><h2>{skill?.average ? 'Dano médio' : 'Dano por segundo'}</h2>
+      <MainSkill build={build} />
       {skill ? <><p className="big">{skill.text}</p>
         {busy ? <p className="cap" role="status">Calculando…</p> : was?.skill && <Changed now={skill} was={was.skill} />}
         <p className="cap">{gem(typeof skill.minion === 'string' ? skill.minion : skill.name)} contra {foe}, nível {enemy.level}</p>

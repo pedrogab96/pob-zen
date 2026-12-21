@@ -377,8 +377,13 @@ local function skillGroups()
 				requirements = { level = gem.reqLevel, strength = gem.reqStr, dexterity = gem.reqDex, intelligence = gem.reqInt },
 			}
 		end
-		groups[#groups + 1] = { index = index, label = group.label, source = group.source, slot = group.slot,
-			enabled = group.enabled ~= false, main = index == build.mainSocketGroup, gems = gems }
+		-- title = the name the engine's own "Main Skill" list shows; actives = the skills of the group that can be the main one
+		local actives = array()
+		for _, active in ipairs(group.displaySkillList or {}) do
+			actives[#actives + 1] = StripEscapes(build.calcsTab.calcs.getActiveSkillDisplayName(active))
+		end
+		groups[#groups + 1] = { index = index, label = group.label, title = group.displayLabel and StripEscapes(group.displayLabel), source = group.source, slot = group.slot,
+			enabled = group.enabled ~= false, main = index == build.mainSocketGroup, gems = gems, actives = actives, activeIndex = group.mainActiveSkill or 1 }
 	end
 	return groups
 end
@@ -532,6 +537,27 @@ end
 -- Requests from the screen
 ---------------------------------------------------------------------------
 
+-- A build can open with a main skill that deals no damage (a buff or a utility skill), and then the damage on the screen reads 0.
+-- In that case the gem group that deals most becomes the main one, as if the person had chosen it on the engine's Skills tab.
+local function autoMain()
+	local list, was = build.skillsTab.socketGroupList, build.mainSocketGroup
+	local ok, none = pcall(function() return not build.calcsTab.mainEnv.minion and mainSkill().n <= 0 end)
+	if not ok or not none then return end
+	local best, bestN = was, 0
+	pcall(function()
+		for i, group in ipairs(list) do
+			if group.enabled ~= false and group.source ~= "Default Attack" and #group.gemList > 0 then
+				build.mainSocketGroup = i
+				recalculate()
+				local fine, sk = pcall(mainSkill)
+				if fine and not sk.disabled and sk.n > bestN then best, bestN = i, sk.n end
+			end
+		end
+	end)
+	build.mainSocketGroup = best
+	recalculate()
+end
+
 -- Opens a build. If it fails, the last good build is loaded again.
 function commands.open(p)
 	local previousXml, previousName = lastXml, lastName
@@ -541,10 +567,26 @@ function commands.open(p)
 		error(e, 0)
 	end
 	lastName = p.name
+	if p.auto then autoMain() end
 	local r = state()
 	r.lostPassives = lostPassives(p.xml)
 	r.lostGems = lostGems(p.xml, r.xml)
 	return r
+end
+
+-- Same as the "Main Skill" lists of the engine: which gem group counts for the damage on the screen, and which of its skills.
+function commands.main_skill(p)
+	local list = build.skillsTab.socketGroupList
+	local group = list[p.group]
+	if not group then error("Esse grupo de habilidades não existe mais.", 0) end
+	build.mainSocketGroup = p.group
+	if p.skill then
+		if not group.displaySkillList or not group.displaySkillList[p.skill] then error("Essa habilidade não está mais no grupo.", 0) end
+		group.mainActiveSkill = p.skill
+	end
+	build.modFlag = true
+	recalculate()
+	return state()
 end
 
 -- Starts a new build from a character of the game's website (the text is the "character" part of its answer).
@@ -570,6 +612,7 @@ function commands.character_import(p)
 	end
 	lastName = p.name
 	build.importTab.lastCharacterHash = common.sha1(p.who)
+	autoMain()
 	local r = state()
 	r.lostPassives = lostPassives(r.xml)
 	r.lostGems = array()
@@ -639,6 +682,20 @@ local function pastedItem(p)
 	return item, slots, slot, raisable
 end
 
+-- Runs fn with another gem group as the main skill, then puts the build back as it was (a "what if", nothing is saved).
+local function withMainGroup(index, fn)
+	local list = build.skillsTab.socketGroupList
+	if not index or index == build.mainSocketGroup or not list[index] then return fn() end
+	local was = build.mainSocketGroup
+	build.mainSocketGroup = index
+	recalculate()
+	local ok, r = pcall(fn)
+	build.mainSocketGroup = was
+	recalculate()
+	if not ok then error(r, 0) end
+	return r
+end
+
 -- Numbers of the build with and without the item in the slot, from PoB's compare calculator. The build does not change.
 local function compareItem(r, item, slot)
 	local calc, base = build.calcsTab:GetMiscCalculator()
@@ -652,10 +709,34 @@ local function compareItem(r, item, slot)
 	return r
 end
 
+-- group = compare as if that gem group were the main skill (the trade page uses it when the main skill deals no damage).
 function commands.item_preview(p)
-	local item, slots, slot, raisable = pastedItem(p)
-	local r = { raisable = raisable, item = itemFacts(item, { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), energyShield = itemShield(item), sockets = itemSockets(item) }), slots = slots, slot = slot }
-	return slot and compareItem(r, item, slot) or r
+	return withMainGroup(p.group, function()
+		local item, slots, slot, raisable = pastedItem(p)
+		local r = { raisable = raisable, item = itemFacts(item, { name = item.name, baseName = item.baseName, title = item.title, rarity = item.rarity, lines = itemLines(item), energyShield = itemShield(item), sockets = itemSockets(item) }), slots = slots, slot = slot }
+		if p.group then r.skillName = mainSkill().name end
+		return slot and compareItem(r, item, slot) or r
+	end)
+end
+
+-- The damage of each gem group as the main skill, best first: to pick the skill to compare with when the main one deals no damage.
+function commands.main_candidates()
+	local list, was, out = build.skillsTab.socketGroupList, build.mainSocketGroup, array()
+	local ok, err = pcall(function()
+		for i, group in ipairs(list) do
+			if group.enabled ~= false and group.source ~= "Default Attack" and #group.gemList > 0 then
+				build.mainSocketGroup = i
+				recalculate()
+				local fine, s = pcall(mainSkill)
+				if fine and not s.disabled then out[#out + 1] = { group = i, label = group.label, name = s.name, level = s.level, n = s.n, text = s.text } end
+			end
+		end
+	end)
+	build.mainSocketGroup = was
+	recalculate()
+	if not ok then error(err, 0) end
+	table.sort(out, function(a, b) return a.n > b.n end)
+	return { main = was, skills = out }
 end
 
 -- Only reads an item (affixes, tiers, weapon figures), with no build open: for the price window over the game.
