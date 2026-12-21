@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ENGINE } from './engine-path.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const shared = fileURLToPath(new URL('../../../../Shared/poe2-app/', import.meta.url));
+const shared = fileURLToPath(new URL('../../../../poe2-app/', import.meta.url));
 const buildFile = shared + 'builds-teste/Zencritic.xml';
 const python = spawn('py', ['-I', shared + 'prova-motor/run.py', ENGINE, root + 'app/bridge/bridge.lua'], { windowsHide: true });
 const pending = new Map();

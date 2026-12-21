@@ -11,7 +11,7 @@ let failures = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASSED' : 'FAILED'}  ${name} ${extra}`); if (!ok) failures++; };
 
 const engine = startEngine();
-await engine.request('open', { xml: read(here('../../../../Shared/poe2-app/builds-teste/Zencritic.xml')), name: 'teste' });
+await engine.request('open', { xml: read(here('../../../../poe2-app/builds-teste/Zencritic.xml')), name: 'teste' });
 const samples = read(here('items-pt.txt')).split('\n=====\n');
 const counts = [9, 7, 14, 14]; // lines the engine shows: the helmet's "+0% to Fire Resistance" is dropped by the engine; the wand's runes become "Bonded" lines
 for (const [i, sample] of samples.entries()) {

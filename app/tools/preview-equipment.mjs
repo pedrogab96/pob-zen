@@ -10,7 +10,7 @@ import { ENGINE } from '../tests/engine-path.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const screen = resolve(root, 'app/screen');
-const shared = resolve(root, '../../Shared/poe2-app');
+const shared = resolve(root, '../../poe2-app');
 const engine = spawn('py', ['-I', resolve(shared, 'prova-motor/run.py'),
   ENGINE, resolve(root, 'app/bridge/bridge.lua')], { windowsHide: true });
 const pending = new Map();

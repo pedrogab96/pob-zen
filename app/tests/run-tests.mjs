@@ -10,7 +10,7 @@ import { startEngine } from './bridge-client.mjs';
 import { ENGINE } from './engine-path.mjs';
 
 const here = p => fileURLToPath(new URL(p, import.meta.url));
-const shared = here('../../../../Shared/poe2-app/');
+const shared = here('../../../../poe2-app/');
 const readText = p => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 const labels = { base: 'base', item: 'item', passive: 'passiva', swap: 'troca', reopened: 'reaberta' };
 let failures = 0;

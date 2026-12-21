@@ -9,7 +9,7 @@ import { startEngine } from '../tests/bridge-client.mjs';
 
 const app = fileURLToPath(new URL('../', import.meta.url));
 const engines = fileURLToPath(new URL('../../motores/', import.meta.url));
-const testBuilds = fileURLToPath(new URL('../../../../Shared/poe2-app/builds-teste/', import.meta.url));
+const testBuilds = fileURLToPath(new URL('../../../../poe2-app/builds-teste/', import.meta.url));
 const current = readFileSync(app + 'engine-version.txt', 'utf8').trim();
 const [next, flag] = process.argv.slice(2);
 if (!/^v\d+\.\d+\.\d+$/.test(next ?? '')) throw new Error('Give the version, e.g.: node tools/update-engine.mjs v0.26.0');

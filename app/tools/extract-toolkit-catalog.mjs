@@ -4,7 +4,7 @@ import { resolve, dirname, join, relative, isAbsolute } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const toolkit = resolve(process.argv[2] ?? join(app, '../../../Shared/poe2-app/poe2-toolkit'));
+const toolkit = resolve(process.argv[2] ?? join(app, '../../../poe2-app/poe2-toolkit'));
 const output = resolve(process.argv[3] ?? join(app, 'screen/catalog'));
 const load = name => import(pathToFileURL(join(toolkit, `packages/poe2-${name}/dist/index.js`)));
 const { createCdnSource } = await load('ggpk');

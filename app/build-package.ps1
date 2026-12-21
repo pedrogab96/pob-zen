@@ -28,7 +28,7 @@ Remove-Item (Join-Path $dist 'engine-next') -Recurse -Force -ErrorAction Silentl
 Copy-Item (Join-Path $PSScriptRoot 'ENGINE-LICENSE.md') $dist
 # Copies to test with: the app starts looking for builds here. Copies saved later stay intact.
 $builds = Join-Path $dist 'builds'
-$samples = Join-Path $PSScriptRoot '..\..\..\Shared\poe2-app\builds-teste'
+$samples = Join-Path $PSScriptRoot '..\..\..\poe2-app\builds-teste'
 if (-not (Test-Path $builds)) { if ((Test-Path $samples) -and -not $Release) { Copy-Item $samples $builds -Recurse } else { New-Item -ItemType Directory $builds | Out-Null } }
 Remove-Item (Join-Path $dist '*.pdb'), (Join-Path $dist 'Microsoft*.xml'), (Join-Path $dist 'Microsoft.Web.WebView2.Wpf.dll') -ErrorAction SilentlyContinue
 Write-Output "Pronto: $dist"
