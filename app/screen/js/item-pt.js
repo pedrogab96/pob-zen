@@ -7,6 +7,12 @@ const ItemPt = (() => {
   // Lines that describe the item but that the engine works out again from the base and the modifiers.
   const PROPERTY = /^(Classe do Item|Dano (Físico|Elemental|Elétrico|de Frio|de Fogo|de Caos)|Chance de Golpe Crítico|Ataques por Segundo|Tempo de Recarga|Armadura|Evasão|Escudo de Energia|Salvaguarda Rúnica|Chance de Bloqueio|Espírito|Requer|Nota|Espaços de Patuás|Tamanho da Pilha): |^(Não Modificável|Item Rompido|Requisitos:?)$/;
 
+  // A copy can mix languages (Portuguese headers, English body). A line already in English goes to the engine as it is.
+  const EN_PROPERTY = /^(Item Class|(Physical|Elemental|Fire|Cold|Lightning|Chaos) Damage|Critical Hit Chance|Attacks per Second|Reload Time|Armour|Evasion Rating|Energy Shield|Runic Ward|Block chance|Spirit|Requires|Note|Charm Slots|Stack Size): |^(Unmodifiable|Fractured Item|Requirements:?)$/;
+  const ENGLISH_WORD = /\b(to|of|increased|reduced|more|less|adds|gain|gains|grants|breaks|per|on|with|damage|rating|level|chance|rage|bonded|you|your|enemies|recover|skills?)\b/i;
+  const PORTUGUESE_LETTER = /[ãõçáéíóúâêô]/i;
+  const looksEnglish = (line) => !PORTUGUESE_LETTER.test(line) && ENGLISH_WORD.test(line);
+
   const isPortuguese = text => /^(Classe do Item|Raridade): /m.test(text);
 
   const patterns = new WeakMap();
@@ -70,8 +76,9 @@ const ItemPt = (() => {
         if ((m = line.match(/^Nível do Item: (\d+)/))) { out.push(`Item Level: ${m[1]}`); continue; }
         if ((m = line.match(/^Qualidade: \+?(\d+)%/))) { out.push(`Quality: ${m[1]}`); continue; }
         if ((m = line.match(/^Encaixes: (.+)$/))) { out.push(`Sockets: ${m[1]}`); continue; }
+        if ((m = line.match(/^Quality: \+?(\d+)%/))) { out.push(`Quality: ${m[1]}`); continue; }
         if (STATUS[line]) { status.push(STATUS[line]); continue; }
-        if (PROPERTY.test(line)) continue;
+        if (PROPERTY.test(line) || EN_PROPERTY.test(line)) continue;
         if ((m = line.match(/^Concede Habilidade: (.+?)(?: nível (\d+))?$/i))) {
           if (data.gems[m[1]]) implicit.push(`Grants Skill: ${m[2] ? `Level ${m[2]} ` : ''}${data.gems[m[1]]}`);
           else { // a skill that only items give is not a gem, but its wording is in the modifier list
@@ -89,6 +96,10 @@ const ItemPt = (() => {
         for (let n = 1; n <= 3 && i + n <= section.length && !en; n++) {
           en = statLine(section.slice(i, i + n).map(clean).join('\n'), data);
           used = n;
+        }
+        if (!en && looksEnglish(line)) { // already English: the engine reads it, and tells the screen when it does not know it
+          (['rune', 'implicit', 'enchant'].includes(tag) ? implicit : explicit).push(line);
+          continue;
         }
         if (!en) { missed.push(line); continue; }
         i += used - 1;

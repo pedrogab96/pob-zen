@@ -36,7 +36,7 @@ async function groupToUse(): Promise<number | undefined> {
   const s = await loadTradeSkills();
   if (!s) return undefined;
   const main = s.list.find(k => k.group === s.main), best = s.list[0];
-  return (main && main.n > 0) || !best || best.n <= 0 ? undefined : best.group;
+  return main && main.n > 0 ? main.group : best && best.n > 0 ? best.group : undefined;
 }
 function forget(keepQueue = false) { cache = new Map(); known = new Set(); if (!keepQueue) queue = []; epoch++; }
 
@@ -51,33 +51,53 @@ function gainOf(r: PastePreview): Gain {
 }
 const score = (g: Gain) => (g.damage ?? 0) + (g.ehp ?? 0);
 
-export function describe(r: PastePreview): Omit<TradeEffect, 'id'> {
+// "Dano +3,1% · EHP −0,1%" for one place; null when there is nothing to compare.
+function numbers(r: PastePreview): string[] {
   const g = gainOf(r), parts: string[] = [];
   if (g.damage !== null) parts.push(Math.abs(g.damage) < TINY ? 'Dano igual' : `Dano ${signed(g.damage)}`);
-  // The main skill deals no damage, so there is nothing to compare: say so instead of silently leaving DPS out.
   else if (r.damage?.before?.n === 0) parts.push('Sem DPS (habilidade principal sem dano)');
   if (g.ehp !== null) parts.push(Math.abs(g.ehp) < TINY ? 'EHP igual' : `EHP ${signed(g.ehp)}`);
-  if (parts.length === 0) return { text: 'Sem comparação', tone: 'info' };
+  return parts;
+}
+const toneOf = (g: Gain): TradeEffect['tone'] => {
   const up = [g.damage, g.ehp].some(v => v !== null && v >= TINY), down = [g.damage, g.ehp].some(v => v !== null && v <= -TINY);
+  return up && down ? 'mixed' : up ? 'better' : down ? 'worse' : 'same';
+};
+
+// An item that fits more than one place (two hands, two rings): one line for each place, so the person sees both. Sorting and colour follow the best place.
+export function describeSlots(list: PastePreview[]): Omit<TradeEffect, 'id'> {
+  const rows = list.map(r => ({ r, g: gainOf(r), parts: numbers(r) }));
+  const done = rows.filter(x => x.parts.length);
+  if (!done.length) return { text: 'Sem comparação', tone: 'info' };
+  const best = done.reduce((a, b) => (score(b.g) > score(a.g) ? b : a));
+  const lines = rows.map(({ r, parts }) => {
+    const at = r.slots.find(s => s.slot === r.slot);
+    return `${at ? placeName(at) : r.slot}: ${parts.length ? parts.join(' · ') : 'sem comparação'}`;
+  });
+  const skill = list.find(r => r.skillName)?.skillName;
+  if (skill) lines.push(`com ${skill}`);
+  return { text: lines.join('\n'), damage: best.g.damage, ehp: best.g.ehp, gain: score(best.g), tone: toneOf(best.g) };
+}
+
+export function describe(r: PastePreview): Omit<TradeEffect, 'id'> {
+  const g = gainOf(r), parts = numbers(r);
+  if (parts.length === 0) return { text: 'Sem comparação', tone: 'info' };
   const at = r.slots.find(s => s.slot === r.slot);
   if (at && r.slots.length > 1) parts.push(`em ${placeName(at)}`);
   if (r.skillName) parts.push(`com ${r.skillName}`);
-  return { text: parts.join(' · '), damage: g.damage, ehp: g.ehp, gain: score(g), tone: up && down ? 'mixed' : up ? 'better' : down ? 'worse' : 'same' };
+  return { text: parts.join(' · '), damage: g.damage, ehp: g.ehp, gain: score(g), tone: toneOf(g) };
 }
 
 async function compare(text: string): Promise<Omit<TradeEffect, 'id'>> {
   let en = text;
   try { en = (await english(await fromTradeSite(text))).text; } catch { /* the text goes in as the site wrote it */ }
   const group = await groupToUse();
-  let r = await engine.ask('item_preview', { text: en, quality20: true, group }, { quiet: true });
-  // An item that fits two places (rings, weapons): keep the place where it helps most.
-  if (!r.damage?.after && r.slots.length > 1) {
-    let best: PastePreview | null = null;
-    for (const s of r.slots) {
-      const one = await engine.ask('item_preview', { text: en, slot: s.slot, quality20: true, group }, { quiet: true });
-      if (one.damage?.after && (!best || score(gainOf(one)) > score(gainOf(best)))) best = one;
-    }
-    if (best) r = best;
+  const r = await engine.ask('item_preview', { text: en, quality20: true, group }, { quiet: true });
+  // An item that fits two places (rings, weapons): the answer shows each place.
+  if (!r.slot && r.slots.length > 1) {
+    const each: PastePreview[] = [];
+    for (const s of r.slots) each.push(await engine.ask('item_preview', { text: en, slot: s.slot, quality20: true, group }, { quiet: true }));
+    return describeSlots(each);
   }
   return describe(r);
 }

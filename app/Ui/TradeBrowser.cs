@@ -22,7 +22,7 @@ sealed class TradeBrowser
             if (!note) {
               note = document.createElement('div');
               note.className = 'oficina-effect'; note.setAttribute('role', 'status');
-              note.style.cssText = 'position:absolute;left:6px;bottom:6px;z-index:50;max-width:30%;padding:2px 8px;background:rgba(15,17,21,.92);border:1px solid #3a3f4a;border-radius:3px;font-size:12px;line-height:1.3';
+              note.style.cssText = 'position:absolute;left:6px;bottom:6px;z-index:50;max-width:34%;white-space:pre-line;padding:2px 8px;background:rgba(15,17,21,.92);border:1px solid #3a3f4a;border-radius:3px;font-size:12px;line-height:1.3';
               row.appendChild(note);
             }
             // Only when it changed: writing the text is itself a change the observer below sees, and would repeat forever.

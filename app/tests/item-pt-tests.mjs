@@ -32,6 +32,10 @@ const low = ItemPt.translate(samples[0], data).text.replace(/Quality: \d+/, 'Qua
 const asIs = await engine.request('item_preview', { text: low, slot: 'Body Armour' });
 const raised = await engine.request('item_preview', { text: low, slot: 'Body Armour', quality20: true });
 check('low quality stays as it is and the engine says it can be raised', asIs.raisable === true && JSON.stringify(asIs.after) !== JSON.stringify(raised.after), String(asIs.raisable));
+const mixed = ItemPt.translate('Raridade: Raro\nFate Needle\nKhanda\n--------\nQuality: +20%\nPhysical Damage: 169-313\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.53\n--------\nEncaixes: S S\n--------\nNível do Item: 81\n--------\nGrants 1 Rage on Hit (enchant)\n27% increased Attack Speed (fractured)\n+22 to Strength (fractured)\n60% increased Physical Damage\n+5 to Level of all Melee Skills', data);
+check('texto misto (cabeçalho em português, corpo em inglês): nada fica de fora', !mixed.unknown.length && ['Quality: 20', 'Implicits: 1', '+22 to Strength (fractured)', '+5 to Level of all Melee Skills'].every(l => mixed.text.split('\n').includes(l)) && !mixed.text.includes('Physical Damage: 169'), mixed.unknown.join(' / '));
+const mixedView = await engine.request('item_preview', { text: mixed.text, slot: 'Weapon 1' });
+check('texto misto: o motor mostra as 5 linhas e nenhuma fica de fora', mixedView.item.lines.length === 5 && !mixedView.item.lines.some(l => l.outside), String(mixedView.item.lines.length));
 engine.close();
 console.log(failures ? `${failures} falha(s)` : 'Tudo passou.');
 process.exit(failures ? 1 : 0);
