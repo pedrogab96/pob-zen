@@ -140,11 +140,12 @@ for (const slot of ['Gloves', 'Amulet']) {
 
 // Opening and saving without changes must not lose parts of the build. Two changes come from the engine itself:
 // ModRange (item line marker without a variable value) and a repeated skill group in one item, which it merges into one.
+// Engine 0.27 also moved the quest rewards from the Config tab to the passive tree, so the old "quest…" inputs are no longer written back.
 for (const file of fs.readdirSync(shared + 'builds-teste').filter(f => f.endsWith('.xml'))) {
   const xml = readText(path.join(shared, 'builds-teste', file));
   const r = await engine.request('open', { xml, name: file });
   const countTags = t => { const c = {}; for (const [, tag] of t.matchAll(/<([A-Z]\w*)/g)) c[tag] = (c[tag] ?? 0) + 1; return c; };
-  const before = countTags(xml), after = countTags(r.xml);
+  const before = countTags(xml.replace(/<Input\s[^>]*?name="quest[^"]*"[^>]*>/g, '')), after = countTags(r.xml);
   const gems = t => new Set([...t.matchAll(/ nameSpec="([^"]*)"/g)].map(x => x[1]));
   const merged = before.Skill - after.Skill;
   const lost = Object.keys(before).filter(k => k !== 'ModRange' && (after[k] ?? 0) < before[k] - (k === 'Skill' || k === 'Gem' ? merged : 0)).map(k => `${k} ${before[k]}->${after[k] ?? 0}`);
