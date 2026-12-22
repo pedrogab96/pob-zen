@@ -87,14 +87,15 @@ export function describe(r: PastePreview): Omit<TradeEffect, 'id'> {
   return { text: parts.join(' · '), damage: g.damage, ehp: g.ehp, gain: score(g), tone: toneOf(g) };
 }
 
+// keep: true is the default of the paste panel (the runes and anointment of the worn item go with the new one), so the list and the panel give the same numbers.
 async function compare(text: string): Promise<Omit<TradeEffect, 'id'>> {
   const en = text; // the trade site gives the item in English: it goes to the engine as it is
   const group = await groupToUse();
-  const r = await engine.ask('item_preview', { text: en, quality20: true, group }, { quiet: true });
+  const r = await engine.ask('item_preview', { text: en, keep: true, quality20: true, group }, { quiet: true });
   // An item that fits two places (rings, weapons): the answer shows each place.
   if (!r.slot && r.slots.length > 1) {
     const each: PastePreview[] = [];
-    for (const s of r.slots) each.push(await engine.ask('item_preview', { text: en, slot: s.slot, quality20: true, group }, { quiet: true }));
+    for (const s of r.slots) each.push(await engine.ask('item_preview', { text: en, slot: s.slot, keep: true, quality20: true, group }, { quiet: true }));
     return describeSlots(each);
   }
   return describe(r);
