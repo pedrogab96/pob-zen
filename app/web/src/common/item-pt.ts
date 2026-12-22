@@ -129,15 +129,3 @@ export async function english(text: string): Promise<English> {
   if (!isPortuguese(text)) return { text, unknown: [] };
   return translate(text, await readCatalog<PtData>('pt'));
 }
-
-// The "copy to the app" button of the trade site writes the item with English headers ("Rarity:", "Item Level:") and the site's own language
-// for the names and modifiers. When the base is a Portuguese one, the headers are put in the game's Portuguese form so the translation above reads it.
-const RARITY_PT: Record<string, string> = { Normal: 'Normal', Magic: 'Mágico', Rare: 'Raro', Unique: 'Único' };
-export function siteTextHeaders(text: string, data: PtData): string {
-  const head = text.replaceAll('\r', '').split(/\n-{4,}\n?/)[0]?.split('\n').map(l => l.trim()).filter(Boolean) ?? [];
-  const rarity = head[0]?.match(/^Rarity: (Normal|Magic|Rare|Unique)$/)?.[1];
-  const base = head[head.length - 1];
-  if (!rarity || !base || !baseOf(base, data)) return text; // English names (or an unknown base): nothing to change
-  return text.replace(/^Rarity: .*$/m, 'Raridade: ' + RARITY_PT[rarity]).replace(/^Item Level: /m, 'Nível do Item: ').replace(/^Sockets: /m, 'Encaixes: ');
-}
-export async function fromTradeSite(text: string): Promise<string> { return siteTextHeaders(text, await readCatalog<PtData>('pt')); }

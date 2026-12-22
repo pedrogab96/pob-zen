@@ -5,7 +5,6 @@ import { engine } from '../bridge/engine';
 import { host } from '../bridge/host';
 import type { PastePreview, TradeEffect } from '../bridge/types';
 import { getStore } from '../builds/store';
-import { english, fromTradeSite } from '../common/item-pt';
 import { placeName } from '../equipment/items';
 
 interface Listing { id: string; text: string }
@@ -89,8 +88,7 @@ export function describe(r: PastePreview): Omit<TradeEffect, 'id'> {
 }
 
 async function compare(text: string): Promise<Omit<TradeEffect, 'id'>> {
-  let en = text;
-  try { en = (await english(await fromTradeSite(text))).text; } catch { /* the text goes in as the site wrote it */ }
+  const en = text; // the trade site gives the item in English: it goes to the engine as it is
   const group = await groupToUse();
   const r = await engine.ask('item_preview', { text: en, quality20: true, group }, { quiet: true });
   // An item that fits two places (rings, weapons): the answer shows each place.

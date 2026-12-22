@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { siteTextHeaders, translate } from '../src/common/item-pt';
+import { translate } from '../src/common/item-pt';
 import { decodeBuild } from '../src/common/import-code';
 import { difference } from '../src/common/numbers';
 import { translateWarning, slotName, warningTitle } from '../src/common/texts';
@@ -74,18 +74,3 @@ describe('draft of the editor', () => {
   });
 });
 
-describe('item copied from the trade site', () => {
-  const quiver = "Rarity: Rare\nSeta Perdição\nAljava de Ponta Larga\n--------\nItem Level: 5\n--------\nAdiciona de 1 a 3 de dano físico aos ataques (implicit)\nDano com habilidades de arco aumentado em 21% (fractured)\nAdiciona de 1 a 3 de dano de fogo aos ataques";
-  it('a Portuguese base gets the game headers and is translated', () => {
-    const text = siteTextHeaders(quiver, data);
-    expect(text.startsWith('Raridade: Raro')).toBe(true);
-    expect(text).toContain('Nível do Item: 5');
-    const r = translate(text, data);
-    expect(r.text).toContain('Broadhead Quiver');
-    expect(r.unknown).toEqual([]);
-  });
-  it('English text is left as it is', () => {
-    const en = "Rarity: Magic\nSapphire Ring\n--------\n+10 to maximum Mana";
-    expect(siteTextHeaders(en, data)).toBe(en);
-  });
-});

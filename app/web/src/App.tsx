@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Item } from './bridge/types';
 import { host } from './bridge/host';
-import { fromTradeSite } from './common/item-pt';
 import { ImportCode, ImportPoe } from './builds/ImportDialogs';
 import { actions, getStore, isDirty, notice, useStore, type Store } from './builds/store';
 import { Btn, Live, Menu, Tabs, say } from './common/widgets';
@@ -39,15 +38,13 @@ export function App() {
   const ready = s.phase === 'ready' && !!b, locked = s.busy || s.phase === 'loading';
   const closeImport = useCallback(() => setImporting(null), []), opened = useCallback(() => setAddress(null), []);
   useEffect(() => { document.title = b ? `${b.name} · POB Zen` : 'POB Zen'; }, [b]);
-  // The trade site's "copy to the app" button: the item goes to the paste panel of Equipment, which shows what it would change.
+  // The trade site's "copy to the app" button: the item goes (in English, as the site gives it, with no translation) to the paste panel of Equipment, which shows what it would change.
   useEffect(() => {
     let n = 0;
     host.on('tradeItemText', m => void (async () => {
       const st = getStore();
       if (st.phase !== 'ready' || !st.current) { notice('Abra uma build para colar o item.', true); return; }
-      let text = m.text;
-      try { text = await fromTradeSite(m.text); } catch { /* the text goes in as the site wrote it */ }
-      setTab('equip'); setIncoming({ text, n: ++n });
+      setTab('equip'); setIncoming({ text: m.text, n: ++n });
     })());
   }, []);
   const trade = async (item: Item) => {
