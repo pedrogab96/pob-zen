@@ -15,7 +15,9 @@ export interface Item extends ItemName {
   // Added for the new screen; absent when the engine does not know it.
   itemLevel?: number | null; quality?: number | null; requires?: { level?: number; str?: number; dex?: number; int?: number } | null; corrupted?: boolean;
   // Weapon figures of the Items tab (DPS and the like); absent for what is not a weapon.
-  weapon?: { dps?: number | null; physical?: number | null; elemental?: number | null; chaos?: number | null; crit?: number | null; rate?: number | null } | null;
+  weapon?: { dps?: number | null; physical?: number | null; elemental?: number | null; chaos?: number | null; crit?: number | null; rate?: number | null; ranges?: { type: string; min: number; max: number }[] } | null;
+  // Armour, evasion and block chance written on armour; absent for what is not armour.
+  defences?: { armour?: number | null; evasion?: number | null; block?: number | null } | null;
 }
 export interface Slot { slot: string; label: string; weaponSet?: number | null; jewel?: boolean; options: ItemName[]; item?: Item | null }
 

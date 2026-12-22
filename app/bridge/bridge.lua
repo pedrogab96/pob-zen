@@ -311,6 +311,16 @@ local function itemFacts(item, r)
 	-- the weapon figures the Items tab shows on the item (nil for what is not a weapon)
 	local w = item.base and item.base.weapon and (item.weaponData and (item.weaponData[1] or item.weaponData[2]))
 	r.weapon = w and { dps = w.TotalDPS, physical = w.PhysicalDPS, elemental = w.ElementalDPS, chaos = w.ChaosDPS, crit = w.CritChance, rate = w.AttackRate } or nil
+	if r.weapon then
+		-- the damage ranges written on the item, in the game's order; only the types the weapon deals
+		r.weapon.ranges = array()
+		for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+			if w[t .. "Min"] and w[t .. "Max"] then r.weapon.ranges[#r.weapon.ranges + 1] = { type = t, min = w[t .. "Min"], max = w[t .. "Max"] } end
+		end
+	end
+	-- the defences written on armour (the Energy Shield has its own field)
+	local a = item.armourData
+	if a and not w then r.defences = { armour = a.Armour, evasion = a.Evasion, block = a.BlockChance } end
 	return r
 end
 

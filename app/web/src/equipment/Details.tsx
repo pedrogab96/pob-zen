@@ -1,6 +1,6 @@
 // Item sheet in the order of the game: facts, defence, runes, base bonuses and modifiers.
 // "panel" is the full version (ranges, reasons, rune actions); without it, the short card shown over a slot.
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Item, ItemLine } from '../bridge/types';
 import { runeImage } from '../common/catalog';
 import { useNames, type Names } from '../common/names';
@@ -27,6 +27,22 @@ function Allocates({ line, names, panel }: { line: ItemLine; names: Names; panel
     {panel && <p className="cap">Notável da árvore. Vale sem gastar ponto.</p>}</div><span /></div>;
 }
 
+// What the game writes under the name of a weapon or of armour, in its order: quality, damage ranges, critical chance and speed; or the defences.
+const DAMAGE: Record<string, string> = { Physical: 'Dano físico', Fire: 'Dano de fogo', Cold: 'Dano de frio', Lightning: 'Dano de raio', Chaos: 'Dano de caos' };
+function figuresOf(item: Item): [string, string | number][] {
+  const out: [string, string | number][] = [];
+  if (item.quality) out.push(['Qualidade', `+${item.quality}%`]);
+  const w = item.weapon, d = item.defences;
+  for (const r of w?.ranges ?? []) out.push([DAMAGE[r.type] ?? r.type, `${formatNumber(r.min, 0)}–${formatNumber(r.max, 0)}`]);
+  if (w?.crit) out.push(['Chance de golpe crítico', `${formatNumber(w.crit, 2)}%`]);
+  if (w?.rate) out.push(['Ataques por segundo', formatNumber(w.rate, 2)]);
+  if (d?.armour) out.push(['Armadura', formatNumber(d.armour, 0)]);
+  if (d?.evasion) out.push(['Evasão', formatNumber(d.evasion, 0)]);
+  if (item.energyShield) out.push(['Escudo de energia', typeof item.energyShield === 'number' ? formatNumber(item.energyShield, 0) : item.energyShield]);
+  if (d?.block) out.push(['Chance de bloqueio', `${formatNumber(d.block, 0)}%`]);
+  return out;
+}
+
 export function Details({ item, place, panel }: { item: Item; place: string; panel?: Panel }) {
   const names = useNames(), full = !!panel, [closed, setClosed] = useState(false);
   const fact = (k: string, v: string | number) => <p><span className="k">{k}: </span><span className="v"><Num>{v}</Num></span></p>;
@@ -38,10 +54,11 @@ export function Details({ item, place, panel }: { item: Item; place: string; pan
   const unsure = explicit.filter(l => l.affix?.unsure), unknown = explicit.filter(l => !l.affix);
   const tiers = item.rarity === 'RARE' || item.rarity === 'MAGIC', req = requirements(item);
   const loose = (list: ItemLine[], why: string) => list.length > 0 && <div><ul>{list.map((l, i) => <ModRow key={i} line={l} names={names} panel={full} />)}</ul>{full && <p className="cap">{why}</p>}</div>;
+  const figures = figuresOf(item);
   return <>
     <div><p className="k"><Num>{place}</Num> · {RARITY[item.rarity]}{item.corrupted ? ' · Corrompido' : ''}</p>
       {item.itemLevel != null && fact('Nível do item', item.itemLevel)}{req && fact('Requer', req)}</div>
-    {(!!item.quality || !!item.energyShield) && <div>{!!item.quality && fact('Qualidade', `+${item.quality}%`)}{!!item.energyShield && fact('Escudo de energia', typeof item.energyShield === 'number' ? formatNumber(item.energyShield, 0) : item.energyShield)}</div>}
+    {figures.length > 0 && <div>{figures.map(([k, v]) => <Fragment key={k}>{fact(k, v)}</Fragment>)}</div>}
     {runes.length > 0 && <div>{runes.map((r, j) => {
       const empty = r.name === 'None', on = full && panel.rune === j && !closed, name = names.base(r.name);
       return <div key={j} className={`r3${on ? ' on' : ''}`}>{empty ? <span /> : <Art load={runeImage} of={r.name} />}
