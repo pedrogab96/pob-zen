@@ -94,21 +94,72 @@ sealed class TradeBrowser
           // so it keeps working. Rows with no number (not compared yet, or not comparable) stay at the end, in the site's order.
           const SORTS = { site: 'Ordem do site', gain: 'Maior ganho de DPS + EHP juntos', damage: 'Maior ganho de DPS', ehp: 'Maior ganho de EHP' };
           let sortBy = 'site';
+          // The site shows 10 listings and a "Load More" button, up to 100 for a search ("Showing 100 results (1192 matched)"). The bar says how many are
+          // shown, and its button presses the site's own button until the rest is in: one press at a time, waiting for the rows, so the site's limit is not pushed.
+          let loading = false, stopLoad = false, failNote = '', failAt = -1;
+          const rowCount = () => document.querySelectorAll('.resultset .row[data-id]').length;
+          const pause = ms => new Promise(r => setTimeout(r, ms));
+          const showMore = () => {
+            const state = document.querySelector('.oficina-more-state'), button = document.querySelector('.oficina-more'); if (!state || !button) return;
+            const x = rowCount(), m = /showing\s+([\d.,]+)\s+results?\s*\(([\d.,]+)\s+matched\)/i.exec(document.querySelector('.row-total')?.innerText ?? '');
+            const n = m ? +m[1].replace(/\D/g, '') : 0, total = m ? +m[2].replace(/\D/g, '') : 0;
+            const left = !!document.querySelector('.load-more-btn') && (n ? x < n : true);
+            const fail = failAt === x ? failNote : '';
+            let text, label = '';
+            if (loading) { text = 'Carregando… ' + x + (n ? ' de ' + n : '') + ' anúncios'; label = 'Parar'; }
+            else if (left) { text = 'Mostrando ' + x + (n ? ' de ' + n : '') + ' anúncios' + fail; label = n ? 'Carregar os outros ' + (n - x) : 'Carregar mais'; }
+            else text = x + ' anúncios carregados' + (total > x ? ' · o site mostra no máximo ' + n + ' por busca e há ' + total.toLocaleString('pt-BR') + '. Refine os filtros para ver os outros.' : '');
+            if (state.textContent !== text) state.textContent = text;
+            state.setAttribute('aria-live', loading ? 'off' : 'polite'); // the count changes every second while loading: it is read once, at the end
+            button.hidden = !label;
+            if (label && button.textContent !== label) button.textContent = label;
+          };
+          const loadAll = async () => {
+            loading = true; stopLoad = false; failNote = ''; showMore();
+            let last = rowCount();
+            try {
+              for (;;) {
+                if (stopLoad) { failNote = ' (parado)'; break; }
+                let next = document.querySelector('.load-more-btn');
+                if (!next || next.offsetParent === null) break;
+                // The button is off ("Loading...") while the site brings a page: a press then does nothing, so wait for it to come back.
+                const wait0 = Date.now();
+                while (next && next.disabled && Date.now() - wait0 < 15000 && !stopLoad) { await pause(200); next = document.querySelector('.load-more-btn'); }
+                if (stopLoad) continue;
+                if (!next) break;
+                if (next.disabled) { failNote = ' (o site não respondeu, tente de novo)'; break; }
+                next.click();
+                const t0 = Date.now();
+                while (rowCount() === last && document.querySelector('.load-more-btn') && Date.now() - t0 < 8000 && !stopLoad) await pause(200);
+                const now = rowCount();
+                if (now === last) { if (document.querySelector('.load-more-btn') && !stopLoad) failNote = ' (o site não respondeu, tente de novo)'; break; }
+                last = now; showMore();
+                await pause(600);
+              }
+            } finally { loading = false; failAt = rowCount(); showMore(); }
+          };
           const sortRows = () => {
             const set = document.querySelector('.resultset'); if (!set) return;
             let bar = document.querySelector('.oficina-sort');
             if (!bar || !set.parentElement.contains(bar)) {
               bar?.remove();
-              bar = document.createElement('label'); bar.className = 'oficina-sort';
+              bar = document.createElement('div'); bar.className = 'oficina-sort';
               bar.style.cssText = 'display:flex;align-items:center;justify-content:flex-end;gap:8px;position:sticky;top:0;z-index:60;padding:6px 10px;background:rgba(15,17,21,.95);border-bottom:1px solid #3a3f4a;color:#d8d3c4;font-size:14px';
-              const text = document.createElement('span'); text.textContent = 'Ordenar por';
-              const pick = document.createElement('select');
+              const state = document.createElement('span'); state.className = 'oficina-more-state'; state.setAttribute('role', 'status');
+              state.style.cssText = 'margin-right:auto;color:#b8b0a0;font-size:13px';
+              const more = document.createElement('button'); more.type = 'button'; more.className = 'oficina-more'; more.hidden = true;
+              more.title = 'Aperta o "Load More" do site por você, uma página por vez, até carregar o que ele mostra. Aperte de novo para parar.';
+              more.style.cssText = 'padding:4px 10px;background:#2f6f4f;color:#fff;border:1px solid #5fbf8f;border-radius:3px;cursor:pointer;font-size:14px';
+              more.onclick = () => { if (loading) stopLoad = true; else loadAll(); };
+              const text = document.createElement('label'); text.textContent = 'Ordenar por'; text.htmlFor = 'oficina-sort-pick';
+              const pick = document.createElement('select'); pick.id = 'oficina-sort-pick';
               pick.style.cssText = 'padding:4px 8px;background:#1a1d23;color:#f0e9d6;border:1px solid #5a5f6a;border-radius:3px;font-size:14px';
               for (const [key, label] of Object.entries(SORTS)) { const o = document.createElement('option'); o.value = key; o.textContent = label; pick.appendChild(o); }
               pick.value = sortBy; pick.onchange = () => { sortBy = pick.value; sortRows(); };
-              bar.append(text, pick);
+              bar.append(state, more, text, pick);
               set.parentElement.insertBefore(bar, set);
             }
+            showMore();
             const rows = [...set.querySelectorAll('.row[data-id]')];
             const sorted = sortBy !== 'site';
             set.style.display = sorted ? 'flex' : ''; set.style.flexDirection = sorted ? 'column' : '';
