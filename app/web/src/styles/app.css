@@ -11,3 +11,20 @@
 #pTxt{padding:var(--s2);resize:vertical}
 .seg{align-items:center} .seg>.cap{line-height:1}
 .main-skill{display:grid;gap:var(--s2);margin-bottom:var(--s3)} .main-skill .input{width:100%;min-width:0}
+.settings{width:min(720px,100%);margin:0 auto;display:grid;gap:var(--s3);align-content:start} .settings ul{display:grid;gap:var(--s2);list-style:none;padding:0;margin:0}
+.settings li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--s3);align-items:center;padding:var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.settings kbd{font:600 var(--fs-body)/var(--lh-body) var(--font);min-width:132px;text-align:center;padding:var(--s1) var(--s2);background:var(--field);border:1px solid var(--control);border-radius:var(--radius)} .settings kbd.recording{border-color:var(--focus);color:var(--focus)}
+@media (max-width:560px){.settings li{grid-template-columns:1fr auto} .settings li>div{grid-column:1/-1}}
+
+/* The "Dano" page. */
+.damage{display:grid;gap:var(--s3);width:100%;max-width:1200px;margin:0 auto;padding:var(--s3);align-content:start;overflow-y:auto;min-height:0}
+.damage ul{margin:0;padding:0;list-style:none} .damage small{display:block;color:var(--weak);font-size:var(--fs-cap);line-height:var(--lh-cap)}
+.damage .skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));grid-auto-rows:1fr;align-items:stretch;gap:var(--s2)} .damage .skills button{display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 var(--s2);align-items:center;width:100%;height:100%;min-width:0;padding:var(--s2) var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.damage .skills button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--field)} .damage .skills button>:first-child{grid-row:span 2;width:40px;height:40px;border-radius:50%}
+.damage .skills b{font-size:var(--fs-big);line-height:var(--lh-big);color:var(--accent);font-variant-numeric:tabular-nums}
+.damage .columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:var(--s3);align-items:start}
+.damage section{padding:var(--s2) var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)} .damage h3{margin:0 0 var(--s1);font-size:var(--fs-title)}
+.damage section li{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:4px var(--s2);align-items:center;padding:var(--s2) 0} .damage section li+li{border-top:1px solid var(--raised)}
+.damage section li>.ico{width:36px;height:36px;object-fit:contain} .damage section li>span{overflow-wrap:anywhere} .damage section li b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.damage section li .about{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin-top:2px}
+.damage section li i{grid-column:2/-1;height:3px;border-radius:2px;background:var(--accent)}

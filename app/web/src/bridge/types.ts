@@ -96,6 +96,7 @@ export interface Commands {
   item_store: { in: { text: string }; out: BuildState };
   weapon_set: { in: { set: number }; out: BuildState };
   skill_damage: { in: Record<string, never>; out: { skills: SkillDamage[] } };
+  sources: { in: { name: string; skillPart?: string; dps: number }; out: { list: { kind: 'item' | 'gem' | 'buff' | 'passive'; name: string; detail?: string; gain: number; needed?: boolean; near?: boolean; full?: string; title?: string; base?: string; rarity?: string; icon?: string; type?: string; lines?: { text: string; outside?: boolean | null }[] }[] } };
   gem_options: { in: { group: number }; out: { list: GemOption[]; checked: boolean } }; // group 0 = a new skill
   gem_preview: { in: { group: number; gem?: number; ids: string[] }; out: GemPreview };
   gem_add: { in: { group: number; ids: string[] }; out: BuildState };
@@ -125,10 +126,13 @@ export interface HostEvents {
   tradeItemText: { text: string }; // the "copy to the app" button of the trade site
   tradeListings: { items: { id: string; text: string }[] }; // the listings the trade site loaded, as item text
   tradeZoom: { percent: number };
+  shortcuts: { items: Shortcut[]; id?: string | null; error?: string | null }; // id: the action a change or a refusal is about
   updateAvailable: { version: string; current: string; notes: string[] }; updateProgress: { percent: number; step: 'download' | 'unpack' }; updateError: { text: string }; updateReady: object;
 }
 // The line written on a listing of the trade site: what it would change in the open build.
 // damage / ehp / gain are the percent changes (gain = both added), for the page to sort its rows; missing when the item could not be compared.
+export type ShortcutId = 'look' | 'store' | 'screen';
+export interface Shortcut { id: ShortcutId; label: string; isDefault: boolean; busy: boolean }
 export interface TradeEffect { id: string; text: string; hint?: string; damage?: number | null; ehp?: number | null; gain?: number; tone: 'better' | 'worse' | 'mixed' | 'same' | 'info' }
 export interface TradeListing { amount: number; currency: string; ilvl?: number | null; account?: string | null; character?: string | null; indexed: string }
 export interface TradeAnswer { key: string; link?: string; missing?: string[]; error?: string; listings: TradeListing[]; total: number; league?: string }
@@ -140,5 +144,6 @@ export interface HostMessages {
   open: { compare?: boolean }; rememberBuild: { name: string; xml: string }; save: { name: string; xml: string; path: string; ask: boolean };
   poeSession: object; poeCharacters: { askAgain?: boolean }; poeCharacter: { name: string }; poeUpdate: { hash: string }; poeSignOut: object;
   tradeEffects: { items: TradeEffect[] }; tradeRefresh: object;
+  shortcutsGet: object; shortcutSet: { id: ShortcutId; ctrl: boolean; alt: boolean; shift: boolean; key: number }; shortcutsReset: object;
   tradeSearch: object; tradeBounds: { visible: boolean; x: number; y: number; w: number; h: number; url: string | null }; tradeNav: { action?: string; url?: string };
 }

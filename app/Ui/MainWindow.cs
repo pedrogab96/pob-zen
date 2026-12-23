@@ -25,8 +25,12 @@ sealed class MainWindow : Form
     readonly TradePrice tradePrice;
     readonly string? initialFile;
     GameHotkey? gameHotkey;
+    readonly Shortcuts shortcuts = new(Path.Combine(DataFolder, "shortcuts.json"));
     readonly ItemOverlay overlay = new();
     readonly WorthLabels worthLabels = new();
+    readonly BookList book = new();
+    bool readingScreen;
+    Rectangle bookColumn; // where the book's rewards were at the last reading
     readonly ScreenWorth screenWorth = new(Path.Combine(AppContext.BaseDirectory, "screen", "catalog", "pt.json"));
     readonly TradeOverlay tradeOverlay;
     readonly TradeBrowser tradeBrowser;
@@ -59,13 +63,17 @@ sealed class MainWindow : Form
         Controls.Add(view);
 
         RegisterScreenMessages();
+        worthLabels.Panel.ScanKey = shortcuts[Shortcuts.Screen].ToString();
         screen.MessageReceived += router.Route;
         engine.Responded += line => PostToScreen(new JsonObject { ["type"] = "engine", ["data"] = JsonNode.Parse(line) });
         engine.Crashed += () => PostToScreen(new JsonObject { ["type"] = "engineCrashed" });
 
         Load += async (_, _) => await Prepare();
-        HandleCreated += (_, _) => gameHotkey ??= new GameHotkey(Handle);
+        HandleCreated += (_, _) => gameHotkey ??= new GameHotkey(Handle, shortcuts);
         FormClosing += (_, e) => e.Cancel = !CanDiscardChanges("Fechar mesmo assim?");
+        worthLabels.Panel.Dismissed += book.Clear;
+        worthLabels.Panel.ScanRequested += () => _ = ShowScreenWorth();
+        worthLabels.Panel.PositionFile = Path.Combine(DataFolder, "book-list-position.txt");
         FormClosed += (_, _) => { engine.Stop(); gameHotkey?.Dispose(); overlay.Dispose(); worthLabels.Dispose(); tradeOverlay.Dispose(); tradeBrowser.Dispose(); };
     }
 
@@ -73,30 +81,49 @@ sealed class MainWindow : Form
     {
         base.WndProc(ref m);
         if (m.Msg != GameHotkey.WmHotkey) return;
-        if ((int)m.WParam == GameHotkey.ScreenId) _ = ShowScreenWorth();
-        else _ = ShowGameItem(store: (int)m.WParam == GameHotkey.StoreId);
+        var action = (int)m.WParam - 1;
+        if (action == Shortcuts.Screen) _ = ShowScreenWorth();
+        else _ = ShowGameItem(store: action == Shortcuts.Store);
     }
 
-    /// <summary>The shortcuts in the game: copy the item under the mouse, then show a card over the game with its price and effect (Ctrl+D)
-    /// or keep it in the build's item list (Ctrl+Alt+D). The game stays in front.</summary>
+    /// <summary>The shortcuts in the game: copy the item under the mouse, then show a card over the game with its price and effect
+    /// or keep it in the build's item list. The game stays in front.</summary>
     async Task ShowGameItem(bool store)
     {
         var text = await GameHotkey.CopyItemAsync();
         if (text == null) { overlay.ShowItem("Nenhum item", ["Pare o mouse sobre o item e aperte o atalho de novo."]); return; }
-        overlay.ShowItem(store ? "Guardando o item na build…" : "Lendo o item…", ["Um momento."]);
+        overlay.ShowItem(store ? "Salvando o item…" : "Lendo o item…", ["Um momento."]);
         PostToScreen(new JsonObject { ["type"] = "gameItem", ["text"] = text, ["store"] = store });
     }
 
-    /// <summary>Ctrl+Shift+F: reads the game's screen and writes the market value beside each item it names (the Expedition book of rune shapes, the Ritual). Again hides them.</summary>
+    /// <summary>The screen values shortcut: reads the game's screen. The Expedition book of rune shapes gets a list beside it: scroll the book and press again to add the
+    /// rewards that came into view; Esc or a walking key closes it. Elsewhere (the Ritual) the market value is written beside each item.</summary>
     async Task ShowScreenWorth()
     {
-        if (worthLabels.Visible) { worthLabels.Hide(); return; }
+        if (readingScreen) return;
+        readingScreen = true;
+        worthLabels.Panel.Busy = true;
+        try { await ReadScreenWorth(); }
+        finally { readingScreen = false; worthLabels.Panel.Busy = false; }
+    }
+
+    async Task ReadScreenWorth()
+    {
+        var listed = worthLabels.Panel.Visible;
         overlay.Hide();
-        await Task.Delay(80); // the card must be gone before the screen is looked at
-        var read = await screenWorth.ReadAsync();
-        if (read.Problem != null) { overlay.ShowItem("Valores da tela", [read.Problem]); return; }
-        if (read.Labels.Count == 0) { overlay.ShowItem("Nada para valorizar", ["Abra o livro de Formas Rúnicas (Expedição) ou a tela do Ritual e aperte Ctrl+Shift+F."]); return; }
-        worthLabels.ShowLabels(read.Area, read.Labels);
+        worthLabels.Hide();
+        var covering = listed && worthLabels.Panel.Bounds.IntersectsWith(bookColumn); // dragged over the rewards: it steps aside to let them be read
+        if (covering) worthLabels.Panel.Hide();
+        await Task.Delay(80); // the card and the labels must be gone before the screen is looked at
+        var read = await screenWorth.ReadAsync(listed && !covering ? worthLabels.Panel.Bounds : default); // else the list stays, so it does not blink
+        if (covering) worthLabels.Panel.Show();
+        if (read.Problem != null) { overlay.ShowItem("Preço das recompensas", [read.Problem]); return; }
+        if (read.Labels.Count == 0) { overlay.ShowItem("Nada para valorizar", ["Abra o livro de Formas Rúnicas (Expedição) ou a tela do Ritual e aperte " + shortcuts[Shortcuts.Screen] + "."]); return; }
+        if (read.Rows is not { Count: > 0 } page) { worthLabels.ShowLabels(read.Area, read.Labels); return; } // no book: values beside each item
+        var fits = book.Add(page);
+        if (!fits && !listed) { book.Clear(); fits = book.Add(page); } // the list was not on screen: this is another book
+        bookColumn = read.Column;
+        worthLabels.Panel.ShowList(read.Area, read.Column, read.Column.Right, book.Rows, !fits);
     }
 
     static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OficinaDeBuilds");
@@ -178,7 +205,33 @@ sealed class MainWindow : Form
         {
             if ((string?)m["url"] is { } url) tradeBrowser.Navigate(url); else tradeBrowser.Go((string)m["action"]!);
         })));
+        router.On("shortcutsGet", _ => SendShortcuts());
+        router.On("shortcutSet", m => ChangeShortcut((string)m["id"]!, new((bool)m["ctrl"]!, (bool)m["alt"]!, (bool)m["shift"]!, (int)m["key"]!)));
+        router.On("shortcutsReset", _ => ApplyShortcuts(shortcuts.Reset(), null));
         router.On("save", m => BeginInvoke(new Action(() => SaveBuild((string)m["name"]!, (string)m["xml"]!, (string)m["path"]!, (bool)m["ask"]!))));
+    }
+
+    void ChangeShortcut(string id, Shortcuts.Combo combo)
+    {
+        var action = Shortcuts.ActionOf(id);
+        if (action < 0 || gameHotkey == null) return;
+        var refusal = shortcuts.Refusal(action, combo)
+            ?? (combo != shortcuts[action] && !gameHotkey.IsFree(combo) ? $"O Windows ou outro programa já usa {combo}. Escolha outra combinação." : null);
+        if (refusal != null) { SendShortcuts(id, refusal); return; }
+        ApplyShortcuts(shortcuts.Set(action, combo), id);
+    }
+
+    void ApplyShortcuts(bool saved, string? id)
+    {
+        gameHotkey?.Reload();
+        worthLabels.Panel.ScanKey = shortcuts[Shortcuts.Screen].ToString();
+        SendShortcuts(id, saved ? null : "Vale até fechar o aplicativo: não consegui gravar no disco.");
+    }
+
+    void SendShortcuts(string? id = null, string? error = null)
+    {
+        if (gameHotkey == null) return;
+        PostToScreen(new JsonObject { ["type"] = "shortcuts", ["items"] = shortcuts.ToScreen(gameHotkey.IsFree), ["id"] = id, ["error"] = error });
     }
 
     bool CanDiscardChanges(string question) =>

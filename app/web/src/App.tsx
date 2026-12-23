@@ -14,6 +14,8 @@ import { Compare } from './compare/Compare';
 import { tradeLink } from './trade/trade';
 import { TradeView } from './trade/TradeView';
 import { UpdateNotice } from './update/Update';
+import { Damage } from './damage/Damage';
+import { Settings } from './settings/Settings';
 
 type Import = 'code' | 'poe' | null;
 
@@ -58,13 +60,15 @@ export function App() {
   // A build loaded to compare opens its tab; stopping (or opening another build) closes it.
   useEffect(() => { if (s.other) setTab('compare'); }, [s.other]);
   const undo = () => void actions.undo().then(ok => { if (ok) say('Desfeito.'); });
-  const tabs = [{ id: 'equip', label: 'Equipamento' }, { id: 'gems', label: 'Gemas' }, { id: 'tree', label: 'Árvore' }, { id: 'numbers', label: 'Todos os números' }, ...(s.other ? [{ id: 'compare', label: 'Comparar' }] : []), { id: 'trade', label: 'Trade' }, { id: 'warnings', label: 'Avisos', ...(b && { count: warningCount(b, s.lost) }) }];
+  const tabs = [{ id: 'equip', label: 'Equipamento' }, { id: 'gems', label: 'Gemas' }, { id: 'damage', label: 'Dano' }, { id: 'tree', label: 'Árvore' }, { id: 'numbers', label: 'Todos os números' }, ...(s.other ? [{ id: 'compare', label: 'Comparar' }] : []), { id: 'trade', label: 'Trade' }, { id: 'warnings', label: 'Avisos', ...(b && { count: warningCount(b, s.lost) }) }, { id: 'settings', label: 'Configurações' }];
 
   let area: ReactNode;
   if (tab === 'trade') area = <main id="main" className="solo"><TradeView url={address} covered={menu || !!importing} onOpened={opened} /></main>;
+  else if (tab === 'settings') area = <main id="main" className="solo"><Settings /></main>; // of the app, not of a build: it opens with none
   else if (!ready) area = <main id="main" className="solo"><Stage s={s} onImport={setImporting} /></main>;
   else if (tab === 'equip') area = <Equipment key={s.opened} build={b} was={s.previous} busy={s.busy} onTrade={item => void trade(item)} incoming={incoming} onTaken={() => setIncoming(null)} />;
   else if (tab === 'gems') area = <Gems key={s.opened} opened={s.opened} build={b} was={s.previous} busy={s.busy} />;
+  else if (tab === 'damage') area = <main id="main" className="solo"><Damage key={s.opened} build={b} /></main>;
   else if (tab === 'tree') area = <Tree key={s.opened} opened={s.opened} build={b} was={s.previous} busy={s.busy} />;
   else if (tab === 'numbers') area = <main id="main" className="solo"><Numbers build={b} was={s.previous} change={s.lastChange} busy={s.busy} /></main>;
   else if (tab === 'compare' && s.other) area = <Compare build={b} other={s.other} opened={s.opened} busy={s.busy} />;

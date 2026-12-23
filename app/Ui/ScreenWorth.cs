@@ -21,12 +21,14 @@ sealed class ScreenWorth(string catalogFile)
     static readonly TimeSpan Keep = TimeSpan.FromMinutes(10);
 
     public record Label(Rectangle Box, string Text, bool Known, double Worth = 0);
-    public record Reading(Rectangle Area, List<Label> Labels, string? Problem);
+    /// <summary>Rows: the lines of the Expedition book, top to bottom, priced or not; empty when the screen shows no book. Column: where those lines are.</summary>
+    public record Reading(Rectangle Area, List<Label> Labels, string? Problem, List<BookList.Row>? Rows = null, Rectangle Column = default);
 
     readonly HttpClient http = Client();
     Table? table;
     DateTime tableAt;
     Dictionary<string, string>? names; // normalised Portuguese name -> English name
+    readonly Dictionary<string, string> written = []; // English name -> Portuguese name as the game writes it
 
     static HttpClient Client()
     {
@@ -37,14 +39,19 @@ sealed class ScreenWorth(string catalogFile)
 
     sealed record Table(Dictionary<string, double> Divine, double ExaltedPerDivine, double ChaosPerDivine);
 
-    public async Task<Reading> ReadAsync()
+    /// <summary><paramref name="ignore"/> is a part of the desktop to leave out: our own list, which stays on screen while it reads.</summary>
+    public async Task<Reading> ReadAsync(Rectangle ignore = default)
     {
         var game = GameWindow();
         if (game == null) return new(Rectangle.Empty, [], "Deixe o Path of Exile 2 na frente e aperte de novo.");
         Bitmap shot;
         try { shot = new Bitmap(game.Value.Width, game.Value.Height); using var g = Graphics.FromImage(shot); g.CopyFromScreen(game.Value.Location, Point.Empty, game.Value.Size); }
         catch (Exception e) when (e is ExternalException or InvalidOperationException) { return new(game.Value, [], "Não consegui capturar a tela do jogo. Use o modo em janela ou janela sem borda."); }
-        using (shot) return await ReadAsync(shot, game.Value);
+        using (shot)
+        {
+            if (!ignore.IsEmpty) { using var g = Graphics.FromImage(shot); g.FillRectangle(Brushes.Black, new Rectangle(ignore.X - game.Value.X, ignore.Y - game.Value.Y, ignore.Width, ignore.Height)); }
+            return await ReadAsync(shot, game.Value);
+        }
     }
 
     /// <summary>Looks for priced items in a picture of the game's screen; <paramref name="area"/> is where that picture sits on the desktop.</summary>
@@ -54,8 +61,11 @@ sealed class ScreenWorth(string catalogFile)
         if (priced == null) return new(area, [], "Sem cotação do poe.ninja agora. Tente de novo em instantes.");
         var lines = await RecognizeAsync(shot);
         if (lines == null) return new(area, [], "O Windows não tem o reconhecimento de texto em português ou inglês instalado.");
-        var labels = Match(lines.Select(l => (l.text, new Rectangle(l.box.X + area.X, l.box.Y + area.Y, l.box.Width, l.box.Height))), priced);
-        return new(area, labels, null);
+        var placed = lines.Select(l => (l.text, box: new Rectangle(l.box.X + area.X, l.box.Y + area.Y, l.box.Width, l.box.Height))).ToList();
+        var labels = Match(placed, priced);
+        var (rows, column) = Book(placed, area, priced);
+        var lined = rows.Count == 0 ? [] : placed.Where(l => Math.Abs(l.box.Right - column) <= Close(area) * 2).Select(l => l.box).ToList();
+        return new(area, labels, null, rows, lined.Count == 0 ? default : lined.Aggregate(Rectangle.Union));
     }
 
     // ---- the screen and its text
@@ -113,24 +123,68 @@ sealed class ScreenWorth(string catalogFile)
     List<Label> Match(IEnumerable<(string text, Rectangle box)> lines, Table priced)
     {
         names ??= LoadNames();
-        var byName = new Dictionary<string, string>(); // normalised name (any language) -> English name
-        foreach (var en in priced.Divine.Keys) byName[Norm(en)] = en;
-        foreach (var (pt, en) in names) if (priced.Divine.ContainsKey(en)) byName[pt] = en;
+        var byName = ByName(priced);
         var everything = names; // known items, priced or not, to say "sem preço" for a reward that poe.ninja does not list
         var labels = new List<Label>();
         foreach (var (raw, box) in lines)
         {
-            var quantity = 1;
-            var text = Norm(raw);
-            var lead = Regex.Match(text, @"^(\d{1,3})\s+(.+)$");
-            if (lead.Success) { quantity = int.Parse(lead.Groups[1].Value); text = lead.Groups[2].Value; }
+            var (quantity, text, counted) = Split(raw);
             if (text.Length < 5) continue;
             var english = Find(text, byName);
             if (english != null) { labels.Add(new(box, Say(priced, english, quantity), true, priced.Divine[english] * Math.Max(1, quantity))); continue; }
-            if (lead.Success && everything.ContainsKey(text)) labels.Add(new(box, "sem preço", false));
+            if (counted && everything.ContainsKey(text)) labels.Add(new(box, "sem preço", false));
         }
         return labels;
     }
+
+    Dictionary<string, string> ByName(Table priced)
+    {
+        var byName = new Dictionary<string, string>(); // normalised name (any language) -> English name
+        foreach (var en in priced.Divine.Keys) byName[Norm(en)] = en;
+        foreach (var (pt, en) in names ??= LoadNames()) if (priced.Divine.ContainsKey(en)) byName[pt] = en;
+        return byName;
+    }
+
+    /// <summary>"3 Orbe do Caos" is how many and what. The pictures of the runes, at the left, are sometimes read as letters before the number.</summary>
+    static (int quantity, string text, bool counted) Split(string raw)
+    {
+        var text = Norm(raw);
+        var lead = Regex.Match(text, @"^(?:\D{0,12}?\s)?(\d{1,3})\s+([a-z].{2,})$");
+        return lead.Success ? (int.Parse(lead.Groups[1].Value), lead.Groups[2].Value, true) : (1, text, false);
+    }
+
+    /// <summary>
+    /// The book writes its rewards in one column, aligned at the right, on the left half of the screen. The column is where at least two priced names end
+    /// at the same place; the leftmost one, so that another program's price list on the right is not taken for the book.
+    /// </summary>
+    (List<BookList.Row> rows, int column) Book(List<(string text, Rectangle box)> lines, Rectangle area, Table priced)
+    {
+        var byName = ByName(priced);
+        var close = Close(area);
+        var named = lines.Where(l => Split(l.text) is var s && s.text.Length >= 5 && Find(s.text, byName) != null).Select(l => l.box.Right).ToList();
+        var column = named.Where(r => r < area.X + area.Width * 0.55 && named.Count(o => Math.Abs(o - r) <= close) >= 2).DefaultIfEmpty(-1).Min();
+        if (column < 0) return ([], column);
+        var rows = new List<BookList.Row>();
+        foreach (var (raw, box) in lines.Where(l => Math.Abs(l.box.Right - column) <= close * 2).OrderBy(l => l.box.Y))
+        {
+            var (quantity, text, counted) = Split(raw);
+            if (text.Length < 5) continue;
+            var english = Find(text, byName);
+            if (english == null)
+            {
+                var from = Regex.Match(raw, @"\d");
+                var shown = counted && from.Success ? raw[from.Index..].TrimStart("0123456789× ".ToCharArray()) : raw.Trim();
+                rows.Add(new($"{(counted ? quantity : 0)}|{text}", counted ? quantity : 0, shown, null, 0));
+                continue;
+            }
+            var name = written.TryGetValue(english, out var pt) && (" " + text + " ").Contains(" " + Norm(pt).Split(' ')[^1] + " ") ? pt : english;
+            var worth = priced.Divine[english] * Math.Max(1, quantity);
+            rows.Add(new($"{quantity}|{english}", quantity, name, Money(priced, worth), worth));
+        }
+        return (rows, column);
+    }
+
+    static int Close(Rectangle area) => Math.Max(6, area.Width / 100);
 
     /// <summary>The exact name, else the longest known name inside the line, else a near miss (the recogniser may swap a letter).</summary>
     static string? Find(string text, Dictionary<string, string> byName)
@@ -199,7 +253,7 @@ sealed class ScreenWorth(string catalogFile)
         try
         {
             foreach (var (pt, en) in JsonNode.Parse(File.ReadAllText(catalogFile))!["items"]!.AsObject())
-                if ((string?)en is { } english) all[Norm(pt)] = english;
+                if ((string?)en is { } english) { all[Norm(pt)] = english; written[english] = pt; }
         }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { }
         return all;

@@ -206,7 +206,7 @@ export function Price() {
 
   if (!item) return <div className="pw"><div className="pw-win pw-empty"><div className="pw-bar" onMouseDown={e => { if (!(e.target as HTMLElement).closest('button')) host.send('overlayDrag', {}); }}>
     <span /><span id="pwTitle">Preço no trade</span><button type="button" aria-label="Fechar" onClick={() => host.send('overlayClose', {})}>✕</button></div>
-    <p className="pw-hint" role="status">Copie um item no jogo (Ctrl+C) e aperte Ctrl+D.</p></div></div>;
+    <p className="pw-hint" role="status">Copie um item no jogo (Ctrl+C) e aperte o atalho de preço (padrão: Ctrl+D).</p></div></div>;
 
   return <div className={'pw ' + item.rarity.toLowerCase()} role="region" aria-labelledby="pwTitle"><div className="pw-win">
     <div className="pw-bar" onMouseDown={e => { if (!(e.target as HTMLElement).closest('button')) host.send('overlayDrag', {}); }}>

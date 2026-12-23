@@ -2,7 +2,8 @@ namespace Oficina.Ui;
 
 /// <summary>
 /// The values written over the game: one small label beside each line the screen reader recognised. The window covers the game, lets every click
-/// through and never takes the keyboard. It goes away on its own after a while, or with the shortcut again.
+/// through and never takes the keyboard. It goes away on its own after a while, at a click or a turn of the wheel (the book scrolls under it), or with
+/// Esc and the walking keys, which also close the list of the book (<see cref="Panel"/>).
 /// </summary>
 sealed class WorthLabels : Form
 {
@@ -30,27 +31,37 @@ sealed class WorthLabels : Form
 
     void Close() => BeginInvoke(new Action(() => { hide.Stop(); Hide(); }));
 
+    /// <summary>The list of the Expedition book, watched by the same hooks.</summary>
+    public readonly BookPanel Panel = new();
+
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (Visible && mouseHook == IntPtr.Zero)
+        Watch();
+    }
+
+    void Watch()
+    {
+        var on = Visible || Panel.Visible;
+        if (on && mouseHook == IntPtr.Zero)
         {
             mouseProc = (code, wParam, lParam) =>
             {
-                if (code >= 0 && ((int)wParam == 0x201 || (int)wParam == 0x204)) Close(); // left or right button down
+                // left button, right button or wheel, outside the list (a low level mouse hook starts its data with the point)
+                if (code >= 0 && ((int)wParam is 0x201 or 0x204 or 0x20A) && !(Panel.Visible && Panel.Bounds.Contains(System.Runtime.InteropServices.Marshal.ReadInt32(lParam), System.Runtime.InteropServices.Marshal.ReadInt32(lParam, 4)))) Close();
                 return CallNextHookEx(mouseHook, code, wParam, lParam);
             };
             keyProc = (code, wParam, lParam) =>
             {
                 // Ctrl or Alt held means a shortcut (Ctrl+D and the like), not walking.
                 if (code >= 0 && ((int)wParam == 0x100) && Closing.Contains(System.Runtime.InteropServices.Marshal.ReadInt32(lParam))
-                    && (GetAsyncKeyState(0x11) & 0x8000) == 0 && (GetAsyncKeyState(0x12) & 0x8000) == 0) Close();
+                    && (GetAsyncKeyState(0x11) & 0x8000) == 0 && (GetAsyncKeyState(0x12) & 0x8000) == 0) { Close(); BeginInvoke(new Action(Panel.Dismiss)); }
                 return CallNextHookEx(keyHook, code, wParam, lParam);
             };
             mouseHook = SetWindowsHookEx(14, mouseProc, GetModuleHandle(null), 0); // WH_MOUSE_LL
             keyHook = SetWindowsHookEx(13, keyProc, GetModuleHandle(null), 0);     // WH_KEYBOARD_LL
         }
-        else if (!Visible) Unhook();
+        else if (!on) Unhook();
     }
 
     void Unhook()
@@ -62,6 +73,7 @@ sealed class WorthLabels : Form
     protected override void Dispose(bool disposing)
     {
         Unhook();
+        Panel.Dispose();
         base.Dispose(disposing);
     }
     float ink = 12;
@@ -76,7 +88,8 @@ sealed class WorthLabels : Form
         DoubleBuffered = true;
         hide.Tick += (_, _) => Hide();
         // Only over the game: the moment another window comes to the front, the labels go.
-        follow.Tick += (_, _) => { if (Visible && !GameHotkey.GameInFront()) { hide.Stop(); Hide(); } };
+        follow.Tick += (_, _) => { if ((Visible || Panel.Visible) && !GameHotkey.GameInFront()) { hide.Stop(); Hide(); Panel.Hide(); } };
+        Panel.VisibleChanged += (_, _) => { _ = Handle; Watch(); };
         follow.Start();
     }
 
@@ -99,8 +112,26 @@ sealed class WorthLabels : Form
         hide.Start();
     }
 
+    int Coin => (int)Math.Round(ink * 1.45f);
+
+    static StringFormat Plain()
+    {
+        var plain = (StringFormat)StringFormat.GenericTypographic.Clone();
+        plain.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
+        return plain;
+    }
+
+    float PieceWidth(Graphics g, Font font, string piece)
+    {
+        if (Coins.TryGetValue(piece, out var picture)) return picture == null ? 0 : Coin + 2;
+        using var plain = Plain();
+        return g.MeasureString(piece, font, int.MaxValue, plain).Width;
+    }
+
+    int PillWidth(Graphics g, Font font, string text) => (int)Math.Ceiling(Pieces(text).Sum(p => PieceWidth(g, font, p))) + 14;
+
     // The coin pictures of the game, the same ones the item price list shows.
-    static readonly Dictionary<string, Image?> Coins = new()
+    internal static readonly Dictionary<string, Image?> Coins = new()
     {
         ["{ex}"] = Load("CurrencyAddModToRare.png"),
         ["{div}"] = Load("CurrencyModValues.png"),
@@ -113,7 +144,7 @@ sealed class WorthLabels : Form
     }
 
     /// <summary>The text cut at its coin tokens: pieces of words and the coin that follows each.</summary>
-    static List<string> Pieces(string text) => System.Text.RegularExpressions.Regex.Split(text, @"(\{ex\}|\{div\})").Where(p => p.Length > 0).ToList();
+    internal static List<string> Pieces(string text) => System.Text.RegularExpressions.Regex.Split(text, @"(\{ex\}|\{div\})").Where(p => p.Length > 0).ToList();
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -123,17 +154,16 @@ sealed class WorthLabels : Form
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
         using var font = new Font("Segoe UI Semibold", ink, FontStyle.Regular, GraphicsUnit.Pixel);
         var plain = StringFormat.GenericTypographic; plain.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
-        var coin = (int)Math.Round(ink * 1.45f);
+        var coin = Coin;
         var best = labels.Count > 1 ? labels.Where(l => l.Known).MaxBy(l => l.Worth) : null; // the row worth the most on this page
         foreach (var label in labels)
         {
             var isBest = best != null && label == best && best.Worth > 0;
             var box = new Rectangle(label.Box.X - Left, label.Box.Y - Top, label.Box.Width, label.Box.Height);
             var pieces = Pieces(label.Text);
-            float Width(string p) => Coins.ContainsKey(p) ? (Coins[p] == null ? 0 : coin + 2) : g.MeasureString(p, font, int.MaxValue, plain).Width;
-            var width = pieces.Sum(Width);
+            var width = PillWidth(g, font, label.Text);
             var high = Math.Max((int)Math.Ceiling(font.GetHeight(g)), coin);
-            var pill = new Rectangle(box.Right + 12, box.Y + (box.Height - high) / 2 - 3, (int)Math.Ceiling(width) + 14, high + 6);
+            var pill = new Rectangle(box.Right + 12, box.Y + (box.Height - high) / 2 - 3, width, high + 6);
             if (pill.Right > ClientSize.Width) pill.X = Math.Max(0, ClientSize.Width - pill.Width);
             using var fill = new SolidBrush(Color.FromArgb(255, 20, 22, 27));
             using var edge = isBest ? new Pen(Color.FromArgb(255, 214, 64), 2) : new Pen(label.Known ? Color.FromArgb(104, 84, 56) : Color.FromArgb(90, 90, 90));

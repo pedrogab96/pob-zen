@@ -1064,6 +1064,143 @@ function commands.skill_damage()
 	return { skills = skills }
 end
 
+-- Buffs the person can try turning off: marks, heralds and other buffs of the build (not the "meta" skills, which cast other skills).
+local function buffGroups()
+	local list = array()
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled ~= false and group.source ~= "Default Attack" then
+			for _, gem in ipairs(group.gemList) do
+				local effect = gem.grantedEffect or gem.gemData and gem.gemData.grantedEffect
+				local types = effect and not effect.support and effect.skillTypes
+				if types and gem.enabled ~= false and not types[SkillType.Meta] and (types[SkillType.Buff] or types[SkillType.Mark] or types[SkillType.Herald]) then
+					list[#list + 1] = { group = index, name = gem.nameSpec ~= "" and gem.nameSpec or effect.name }
+					break
+				end
+			end
+		end
+	end
+	return list
+end
+
+-- One group at a time, so each line knows its group: the same skill can be in several (a skill and its copies cast by a Mirage).
+local function damageByGroup()
+	local groups, marks, skills = build.skillsTab.socketGroupList, {}, array()
+	for i, group in ipairs(groups) do marks[i] = group.includeInFullDPS end
+	local ok, e = pcall(function()
+		for index, group in ipairs(groups) do
+			if group.enabled ~= false and group.source ~= "Default Attack" then
+				for i, other in ipairs(groups) do other.includeInFullDPS = i == index end
+				local names = {}
+				for _, gem in ipairs(group.gemList) do names[gem.nameSpec] = true end
+				local first = group.gemList[1] and group.gemList[1].nameSpec
+				for _, k in ipairs(build.calcsTab.calcs.calcFullDPS(build, "CALCULATOR", {}, {}).skills) do
+					if names[k.name] then
+						local total = k.dps * (k.count or 1)
+						skills[#skills + 1] = { group = index, name = k.name, skillPart = k.skillPart, source = first ~= k.name and first or nil,
+							n = tonumber(string.format("%.1f", total)), text = StripEscapes(build:FormatStat({ fmt = ".1f" }, total)) }
+					end
+				end
+			end
+		end
+	end)
+	for i, group in ipairs(groups) do group.includeInFullDPS = marks[i] end
+	if not ok then error("O motor não conseguiu calcular o dano de cada skill. " .. tostring(e), 0) end
+	table.sort(skills, function(a, b) return a.n > b.n end)
+	return skills
+end
+
+-- A skill and its copies cast by a Mirage have the same name: say through which skill each one comes.
+local summed = commands.skill_damage
+function commands.skill_damage()
+	local result, seen, repeated = summed(), {}, false
+	for _, s in ipairs(result.skills) do
+		local id = s.name .. "|" .. (s.skillPart or "")
+		repeated = repeated or seen[id]
+		seen[id] = true
+	end
+	if repeated then
+		local apart, used = damageByGroup(), {}
+		for _, s in ipairs(result.skills) do
+			for i, one in ipairs(apart) do
+				if not used[i] and one.name == s.name and one.skillPart == s.skillPart and math.abs(one.n - s.n) < 0.2 then
+					used[i] = true
+					s.source = s.source or one.source
+					break
+				end
+			end
+		end
+	end
+	return result
+end
+
+-- What raises the damage of one skill: each item, support gem, buff and notable passive, measured by calculating the skill
+-- without it. Only a calculation: every switch is put back and nothing in the build changes.
+function commands.sources(p)
+	local picked
+	for _, s in ipairs(damageByGroup()) do
+		if s.name == p.name and s.skillPart == p.skillPart and (not picked or math.abs(s.n - p.dps) < math.abs(picked.n - p.dps)) then picked = s end
+	end
+	if not picked then error("Esta skill não está mais na build. Selecione de novo.", 0) end
+	local groups, own, marks = build.skillsTab.socketGroupList, picked.group, {}
+	for i, group in ipairs(groups) do marks[i] = group.includeInFullDPS; group.includeInFullDPS = i == own end
+	local function damage(override)
+		local total = 0
+		for _, k in ipairs(build.calcsTab.calcs.calcFullDPS(build, "CALCULATOR", override or {}, {}).skills) do
+			if k.name == p.name and k.skillPart == p.skillPart then total = total + k.dps * (k.count or 1) end
+		end
+		return total
+	end
+	local list = array()
+	local ok, e = pcall(function()
+		local base = damage()
+		-- Jewels and the skill's supports are always listed, even when they add little or nothing: they are chosen by hand.
+		local function add(entry, without, always)
+			local gain = base - without
+			if base > 0 and (always or gain > base * 0.005) then
+				entry.gain = math.floor(gain + 0.5)
+				entry.needed = without < base * 0.01
+				list[#list + 1] = entry
+			end
+		end
+		local function without(object)
+			local was = object.enabled
+			object.enabled = false
+			local done, value = pcall(damage)
+			object.enabled = was
+			if not done then error(value, 0) end
+			return value
+		end
+		for _, slot in ipairs(build.itemsTab.orderedSlots) do
+			local item = build.itemsTab.items[slot.selItemId]
+			if item and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) then
+				add({ kind = "item", name = item.title or item.baseName or item.name, detail = slot.nodeId and "Jewel" or slot.slotName,
+					full = item.name, title = item.title, base = item.baseName, rarity = item.rarity },
+					damage({ repSlotName = slot.slotName }), slot.nodeId ~= nil)
+			end
+		end
+		for _, gem in ipairs(groups[own].gemList) do
+			local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+			if effect and effect.support and gem.enabled ~= false then add({ kind = "gem", name = gem.nameSpec }, without(gem), true) end
+		end
+		for _, buff in ipairs(buffGroups()) do
+			if buff.group ~= own then add({ kind = "buff", name = buff.name }, without(groups[buff.group])) end
+		end
+		for _, node in pairs(build.spec.allocNodes) do
+			if node.type == "Notable" or node.type == "Keystone" then
+				local near
+				for _, mod in ipairs(node.modList or {}) do
+					for _, tag in ipairs(mod) do if tag.type == "DistanceRamp" then near = true end end
+				end
+				add({ kind = "passive", name = node.dn, detail = node.ascendancyName, near = near, icon = node.icon, type = node.type, lines = passiveLines(node) }, damage({ removeNodes = { [node] = true } }))
+			end
+		end
+	end)
+	for i, group in ipairs(groups) do group.includeInFullDPS = marks[i] end
+	if not ok then error("O motor não conseguiu calcular de onde vem o dano. " .. tostring(e), 0) end
+	table.sort(list, function(a, b) if a.gain ~= b.gain then return a.gain > b.gain end return a.name < b.name end)
+	return { list = list }
+end
+
 local function editableGem(p)
 	local group = build.skillsTab.socketGroupList[p.group]
 	local gem = group and group.gemList[p.gem]
