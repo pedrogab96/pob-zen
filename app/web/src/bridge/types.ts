@@ -104,9 +104,12 @@ export interface Commands {
   gem_replace: { in: { group: number; gem: number; id: string }; out: BuildState };
   gem_remove: { in: { group: number; gem: number }; out: BuildState };
   character_import: { in: { character: unknown; name: string; who?: unknown }; out: BuildState };
+  mobalytics_import: { in: { name: string; class: string | null; ascendancy: string | null; variant: unknown }; out: BuildState & { missing: string[] } };
 }
 export type Command = keyof Commands;
 
+// A guide of mobalytics.gg as the window reads it. data is the variant as the site has it; the engine is who reads it.
+export interface GuideBuild { url: string; name: string; class: string | null; ascendancy: string | null; code: string | null; variants: { id: string; title: string; data: unknown }[] }
 // Messages the window (MessageRouter.cs) sends to the page.
 export interface HostEvents {
   engine: { data: { n?: number; ok?: unknown; error?: string } };
@@ -120,6 +123,7 @@ export interface HostEvents {
   poeUpdated: { who: unknown; character: unknown };
   poeError: { text: string };
   poeSignedOut: object;
+  mobalyticsBuild: GuideBuild; mobalyticsError: { text: string };
   tradeResult: TradeAnswer;
   tradeItem: { item: Item; effect: string[] }; gameItem: { text: string; store: boolean };
   tradeAddress: { url: string };
@@ -143,6 +147,7 @@ export interface HostMessages {
   screenReady: object; engine: { data: object }; restartEngine: object; pending: { value: boolean };
   open: { compare?: boolean }; rememberBuild: { name: string; xml: string }; save: { name: string; xml: string; path: string; ask: boolean };
   poeSession: object; poeCharacters: { askAgain?: boolean }; poeCharacter: { name: string }; poeUpdate: { hash: string }; poeSignOut: object;
+  mobalyticsFetch: { url: string };
   tradeEffects: { items: TradeEffect[] }; tradeRefresh: object;
   shortcutsGet: object; shortcutSet: { id: ShortcutId; ctrl: boolean; alt: boolean; shift: boolean; key: number }; shortcutsReset: object;
   tradeSearch: object; tradeBounds: { visible: boolean; x: number; y: number; w: number; h: number; url: string | null }; tradeNav: { action?: string; url?: string };

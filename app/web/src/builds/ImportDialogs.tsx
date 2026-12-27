@@ -1,4 +1,4 @@
-// Two ways to bring a build in: a Path of Building code and a character of the person's account on the game's website.
+// Three ways to bring a build in: a Path of Building code, a character of the person's account on the game's website and a guide of Mobalytics.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { engine } from '../bridge/engine';
 import { host } from '../bridge/host';
@@ -28,6 +28,55 @@ export function ImportCode({ onClose }: { onClose(): void }) {
     <div className="field dialog-field"><label htmlFor="codeText">Código que o Path of Building gera em Export</label>
       <textarea className="input" id="codeText" rows={7} spellCheck={false} autoFocus value={code} aria-invalid={!!error} aria-describedby="codeErr" onChange={e => setCode(e.target.value)} />
       <span className="err cap" id="codeErr" role="alert">{error}</span></div></Dialog>;
+}
+
+// The variant open in the address ("…=activeVariantId%2C2"), so the person gets the one they were looking at.
+function variantOfAddress(url: string, build: HostEvents['mobalyticsBuild']) {
+  let text = url;
+  try { text = decodeURIComponent(url); } catch { /* an odd address: the first variant is used */ }
+  const id = /activeVariantId,([^&]+)/.exec(text)?.[1];
+  return build.variants.find(v => v.id === id)?.id ?? build.variants[0]?.id ?? 'code';
+}
+
+export function ImportMobalytics({ onClose }: { onClose(): void }) {
+  const [url, setUrl] = useState(''), [guide, setGuide] = useState<HostEvents['mobalyticsBuild'] | null>(null), [pick, setPick] = useState('');
+  const [status, setStatus] = useState({ text: '', bad: false }), [wait, setWait] = useState(false), [missing, setMissing] = useState<string[] | null>(null), alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    host.on('mobalyticsBuild', m => {
+      if (!alive.current) return;
+      setWait(false);
+      if (!m.variants.length && !m.code) return setStatus({ text: 'Esse guia não tem uma build para importar.', bad: true });
+      setGuide(m); setPick(m.code ? 'code' : variantOfAddress(m.url, m)); setStatus({ text: `Achei "${m.name}". Escolha a versão e importe.`, bad: false });
+    });
+    host.on('mobalyticsError', m => { if (alive.current) { setWait(false); setStatus({ text: m.text, bad: true }); } });
+    return () => { alive.current = false; };
+  }, []);
+  const search = () => { if (!url.trim() || wait) return; setGuide(null); setWait(true); setStatus({ text: 'Lendo o guia no site…', bad: false }); host.send('mobalyticsFetch', { url: url.trim() }); };
+  const bring = async () => {
+    if (!guide) return;
+    setWait(true); setStatus({ text: 'Montando a build…', bad: false });
+    try {
+      const variant = guide.variants.find(v => v.id === pick);
+      if (!variant) { const xml = await decodeBuild(guide.code ?? ''); onClose(); void actions.openFile({ xml, name: guide.name }); return; }
+      const name = `${guide.name} (${variant.title})`;
+      const r = await engine.ask('mobalytics_import', { name, class: guide.class, ascendancy: guide.ascendancy, variant: variant.data });
+      if (!alive.current) { const b = getStore().current; if (b) void engine.ask('open', { xml: b.xml, name: b.name }, { quiet: true }).catch(() => {}); return; }
+      await actions.openFile({ xml: r.xml, name });
+      if (!alive.current) return;
+      setWait(false); setMissing(r.missing); setStatus({ text: 'Build importada.', bad: false });
+    } catch (e) { setWait(false); setStatus({ text: (e as Error).message || 'Não consegui importar o guia.', bad: true }); }
+  };
+  const footer = missing ? <Btn kind="primary" onClick={onClose}>Fechar</Btn> : <><Btn onClick={onClose}>Cancelar</Btn>{guide
+    ? <Btn kind="primary" disabled={wait} onClick={() => void bring()}>Importar</Btn>
+    : <Btn kind="primary" disabled={wait || !url.trim()} onClick={search}>Buscar guia</Btn>}</>;
+  return <Dialog id="mobaTitle" title="Importar do Mobalytics" onClose={onClose} footer={footer}>
+    {!missing && <div className="field dialog-field"><label htmlFor="mobaUrl">Endereço da build no Mobalytics</label>
+      <input className="input" id="mobaUrl" type="url" autoFocus spellCheck={false} placeholder="https://mobalytics.gg/poe-2/builds/…" value={url} onChange={e => { setUrl(e.target.value); setGuide(null); setStatus({ text: '', bad: false }); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (guide) void bring(); else search(); } }} />
+      {guide && <><label htmlFor="mobaVariant">Versão do guia</label><select className="input" id="mobaVariant" value={pick} disabled={wait} onChange={e => setPick(e.target.value)}>{guide.code && <option value="code">Código do Path of Building do autor</option>}{guide.variants.map(v => <option key={v.id} value={v.id}>{v.title}</option>)}</select>
+        <span className="cap">É um guia, não um personagem: os itens têm as linhas que o autor recomenda, então o dano é uma estimativa.</span></>}</div>}
+    <p role={status.bad ? 'alert' : 'status'}>{status.text}</p>
+    {missing && (missing.length ? <><p>Ficou de fora:</p><ul>{missing.map((m, i) => <li key={i}>{m}</li>)}</ul></> : <p>Itens, árvore e gemas do guia entraram.</p>)}</Dialog>;
 }
 
 type Person = HostEvents['poeCharacters']['characters'][number];

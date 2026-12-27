@@ -1311,6 +1311,230 @@ function commands.gem_add(p)
 	return r
 end
 
+---------------------------------------------------------------------------
+-- A guide of mobalytics.gg (one variant of its page data) turned into a build
+---------------------------------------------------------------------------
+
+-- "Countess Seske's Rune of Archery" is "countess-seskes-rune-of-archery" on the site.
+local function slug(name)
+	return (tostring(name):lower():gsub("'", ""):gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
+end
+local function list(v) return type(v) == "table" and v or {} end
+local function nodeId(s) return tonumber(tostring(s or ""):match("^node%-(%d+)$")) end
+
+local GUIDE_SLOTS = {
+	{ "helmet", "Helmet", "Capacete" }, { "body", "Body Armour", "Peitoral" }, { "gloves", "Gloves", "Luvas" }, { "boots", "Boots", "Botas" },
+	{ "amulet", "Amulet", "Amuleto" }, { "belt", "Belt", "Cinto" }, { "leftRing", "Ring 1", "Anel 1" }, { "rightRing", "Ring 2", "Anel 2" }, { "extraRing", "Ring 3", "Anel 3" },
+	{ "mainHand", "Weapon 1", "Arma", "set1" }, { "offHand", "Weapon 2", "Mão secundária", "set1" }, { "mainHand", "Weapon 1 Swap", "Arma do conjunto 2", "set2" }, { "offHand", "Weapon 2 Swap", "Mão secundária do conjunto 2", "set2" },
+	{ "flask1", "Flask 1", "Frasco de vida" }, { "flask2", "Flask 2", "Frasco de mana" }, { "charm1", "Charm 1", "Amuleto de cinto 1" }, { "charm2", "Charm 2", "Amuleto de cinto 2" }, { "charm3", "Charm 3", "Amuleto de cinto 3" },
+}
+
+local function uniqueText(wanted)
+	for _, group in pairs(data.uniques) do
+		for _, raw in pairs(group) do
+			if type(raw) == "string" and slug(raw:match("^%s*([^\n]+)") or "") == wanted then return "Rarity: UNIQUE\n" .. raw end
+		end
+	end
+end
+
+-- The guide gives the base, the wanted modifier lines and the runes. Uniques come from the engine's own list.
+local function guideItem(entry, runes, missing, where)
+	local common = entry.commonItem
+	local name = tostring(common.name or "")
+	local text
+	if common.isUnique then
+		text = uniqueText(slug(name))
+	elseif data.getItemBase(name) then
+		local base, lines, implicits = data.getItemBase(name), {}, {}
+		for line in tostring(base.implicit or ""):gmatch("[^\n]+") do implicits[#implicits + 1] = line end
+		for _, d in ipairs(list(common.explicitDescriptions)) do
+			local line = tostring(d.description or ""):gsub("[\r\n]+", " ")
+			if line ~= "" then lines[#lines + 1] = line end
+		end
+		local head = { "Rarity: RARE", "Guia do Mobalytics", name }
+		if base.weapon or base.armour then head[#head + 1] = "Quality: 20" end
+		local sockets, named = {}, {}
+		for _, r in ipairs(list(runes)) do
+			local found
+			for rune in pairs(data.itemMods.Runes) do if slug(rune) == r.slug then found = rune end end
+			if found then
+				sockets[#sockets + 1], named[#named + 1] = "S", "Rune: " .. found
+			else
+				missing[#missing + 1] = where .. ": o motor não conhece a runa " .. tostring(r.slug)
+			end
+		end
+		if sockets[1] then head[#head + 1] = "Sockets: " .. table.concat(sockets, " ") end
+		for _, l in ipairs(named) do head[#head + 1] = l end
+		head[#head + 1] = "Implicits: " .. #implicits
+		for _, l in ipairs(implicits) do head[#head + 1] = l end
+		for _, l in ipairs(lines) do head[#head + 1] = l end
+		text = table.concat(head, "\n")
+	end
+	if not text then
+		missing[#missing + 1] = where .. ": o motor não conhece " .. name
+		return
+	end
+	local item = new("Item"):Item(text)
+	if not item.base then
+		missing[#missing + 1] = where .. ": não consegui montar " .. name
+		return
+	end
+	if not common.isUnique and item.itemSocketCount and item.itemSocketCount > 0 then item:UpdateRunes() end
+	item:BuildModList()
+	return item
+end
+
+local function guideTree(p, variant, missing)
+	local tree = main:LoadTree(latestTreeVersion)
+	local passives = list(variant.passiveTree)
+	local hashes, sets, overrides, wanted = {}, { set1 = {}, set2 = {} }, {}, {}
+	local function add(to, ids)
+		for _, s in ipairs(list(ids)) do
+			local id = nodeId(s)
+			if id then to[#to + 1] = id; wanted[#wanted + 1] = id end
+		end
+	end
+	add(hashes, list(passives.mainTree).selectedSlugs)
+	add(hashes, list(passives.ascendancyTree).selectedSlugs)
+	add(sets.set1, list(passives.set1Tree).selectedSlugs)
+	add(sets.set2, list(passives.set2Tree).selectedSlugs)
+	-- A choice of the ascendancy: the chosen option is a node of its own.
+	for _, c in ipairs(list(passives.choiceNodes)) do
+		for id, node in pairs(tree.nodes) do
+			if node.stringId and "passive-" .. slug(node.stringId) == c.optionSlug then hashes[#hashes + 1] = id; wanted[#wanted + 1] = id end
+		end
+	end
+	-- "any" attribute nodes, and the ones the guide does not name, take the attribute the gems of the guide ask most for.
+	local need = list(list(variant.skillGems).gemRequirements)
+	local best = "dex"
+	for _, k in ipairs({ "str", "int" }) do if (need[k] or 0) > (need[best] or 0) then best = k end end
+	local names = { str = "Strength", dex = "Dexterity", int = "Intelligence" }
+	for _, a in ipairs(list(passives.attributeNodes)) do
+		local id = nodeId(a.nodeSlug)
+		if id then overrides[tostring(id)] = { name = names[a.attribute] or names[best] } end
+	end
+	for _, id in ipairs(wanted) do
+		if tree.nodes[id] and tree.nodes[id].isAttribute and not overrides[tostring(id)] then overrides[tostring(id)] = { name = names[best] } end
+	end
+	build.importTab:ImportPassiveTreeAndJewels({
+		class = p.ascendancy or p.class, name = p.name, league = "Mobalytics", level = 90, jewels = {},
+		passives = { hashes = hashes, specialisations = sets, skill_overrides = overrides, jewel_data = {}, mastery_effects = {}, quest_stats = {} },
+	})
+	local lost = 0
+	for _, id in ipairs(wanted) do if not build.spec.allocNodes[id] then lost = lost + 1 end end
+	if lost > 0 then missing[#missing + 1] = lost .. " passivas do guia não entraram na árvore" end
+end
+
+local function guideItems(variant, missing)
+	local tab, equipment = build.itemsTab, list(variant.equipment)
+	for _, s in ipairs(GUIDE_SLOTS) do
+		local entry = equipment[s[1]]
+		if type(entry) == "table" and s[4] then entry = entry[s[4]] end
+		if type(entry) == "table" and type(entry.commonItem) == "table" then
+			local item = guideItem(entry, entry.runes, missing, s[3])
+			if item then
+				tab:AddItem(item, true)
+				if tab.slots[s[2]] and tab:IsItemValidForSlot(item, s[2]) then
+					tab.slots[s[2]]:SetSelItemId(item.id)
+				else
+					missing[#missing + 1] = s[3] .. ": " .. tostring(entry.commonItem.name) .. " ficou só na lista de itens"
+				end
+			end
+		end
+	end
+	for _, j in ipairs(list(list(variant.passiveTree).jewels)) do
+		local id, text = nodeId(j.nodeSlug), j.isUnique and uniqueText(tostring(j.jewelSlug))
+		local item = text and new("Item"):Item(text)
+		if item and item.base and id and tab.sockets[id] and build.spec.allocNodes[id] then
+			item:BuildModList()
+			tab:AddItem(item, true)
+			tab.sockets[id]:SetSelItemId(item.id)
+		else
+			missing[#missing + 1] = "Joia " .. tostring(j.jewelSlug) .. " não foi colocada"
+		end
+	end
+	tab:PopulateSlots()
+end
+
+-- The site's names: "durability" is "Durability I", and a renamed gem keeps the old name ("mirage-archer" is "Projected Mirage").
+local function gemIds()
+	local ids, aliases = {}, {}
+	for id, g in pairs(build.data.gems) do
+		if selectableGem(id) then
+			local key = slug(g.name)
+			if not ids[key] or id < ids[key] then ids[key] = id end
+			local old = tostring(id):match("SkillGem(%w+)$")
+			if old then aliases[slug(old:gsub("(%l)(%u)", "%1 %2"))] = id end
+			if key:match("%-i$") then aliases[key:sub(1, -3)] = id end
+		end
+	end
+	return setmetatable(ids, { __index = aliases })
+end
+
+-- A skill that the tree or an item gives already has its group in the build: its supports go there.
+local function grantedGroup(wanted)
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		local gem = group.source and group.gemList[1]
+		local effect = gem and data.skills[gem.skillId or ""]
+		if gem and (slug(gem.nameSpec or "") == wanted or effect and slug(effect.name) == wanted) then return index end
+	end
+end
+
+-- Returns the group of the first skill of the guide, which becomes the main one.
+local function guideGems(variant, missing)
+	local ids, first = gemIds()
+	for _, group in ipairs(list(list(variant.skillGems).gems)) do
+		local active = list(group.activeSkill).gemSlug
+		if active then
+			local rest = {}
+			for _, sub in ipairs(list(group.subSkills)) do
+				if ids[sub.gemSlug] then rest[#rest + 1] = ids[sub.gemSlug] else missing[#missing + 1] = "Gema não reconhecida: " .. tostring(sub.gemSlug) end
+			end
+			local at = grantedGroup(active)
+			if not at and ids[active] then
+				local ok, made = pcall(insertGems, 0, { ids[active] })
+				if ok then at = made.group end
+			end
+			if at then
+				if rest[1] and not pcall(insertGems, at, rest) then missing[#missing + 1] = "Suportes não colocados: " .. tostring(active) end
+				local made = build.skillsTab.socketGroupList[at]
+				made.set1, made.set2 = group.weaponSet ~= "set2", group.weaponSet ~= "set1"
+				first = first or at
+			else
+				missing[#missing + 1] = "Habilidade não reconhecida: " .. tostring(active)
+			end
+		end
+	end
+	return first
+end
+
+function commands.mobalytics_import(p)
+	if type(p.variant) ~= "table" then error("O guia veio sem dados para importar.", 0) end
+	local previousXml, previousName = lastXml, lastName
+	local missing = array()
+	local ok, e = pcall(function()
+		__mainObject__.main:SetMode("BUILD", false, "")
+		runCallback("OnFrame")
+		guideTree(p, p.variant, missing)
+		guideItems(p.variant, missing)
+		recalculate() -- the skills the tree and the items give get their groups here
+		local first = guideGems(p.variant, missing)
+		build.characterLevelAutoMode = true
+		build.mainSocketGroup = first or 1
+		recalculate()
+		if not build.targetVersion then error("O motor não conseguiu montar a build.", 0) end
+	end)
+	if not ok then
+		if previousXml then loadBuild(previousXml, previousName) end
+		error("Não consegui importar esse guia. " .. tostring(e), 0)
+	end
+	lastName = p.name
+	autoMain()
+	local r = state()
+	r.missing = missing
+	return r
+end
+
 -- The numbers with other gems: ids added to the group (0 = new group), or the gem swapped for the first id.
 -- Uses PoB's compare calculator, like its own gem list. The gems are put in, read and taken out: the build does not change.
 function commands.gem_preview(p)

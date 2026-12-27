@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Item } from './bridge/types';
 import { host } from './bridge/host';
-import { ImportCode, ImportPoe } from './builds/ImportDialogs';
+import { ImportCode, ImportMobalytics, ImportPoe } from './builds/ImportDialogs';
 import { actions, getStore, isDirty, notice, useStore, type Store } from './builds/store';
 import { Btn, Live, Menu, Tabs, say } from './common/widgets';
 import { Notices, warningCount } from './notices/Notices';
@@ -17,7 +17,7 @@ import { UpdateNotice } from './update/Update';
 import { Damage } from './damage/Damage';
 import { Settings } from './settings/Settings';
 
-type Import = 'code' | 'poe' | null;
+type Import = 'code' | 'poe' | 'mobalytics' | null;
 
 function stateText(s: Store) {
   if (s.phase === 'loading') return 'Abrindo…';
@@ -31,8 +31,8 @@ function Stage({ s, onImport }: { s: Store; onImport(which: Import): void }) {
   const open = <Btn kind="primary" onClick={actions.pickFile}>Escolher arquivo</Btn>;
   if (s.phase === 'loading') return <div className="stage" aria-busy="true"><div><div className="skeleton" /><p role="status">Abrindo {s.loadingName}…</p><Btn onClick={actions.cancelOpening}>Cancelar</Btn></div></div>;
   if (s.phase === 'error') return <div className="stage"><div role="alert"><h2 className="sub">Não consegui abrir esta build</h2><p>{s.loadError}</p></div><div className="acts"><Btn kind="primary" onClick={actions.pickFile}>Escolher outro arquivo</Btn><Btn onClick={actions.retry}>Tentar de novo</Btn>{s.current && <Btn onClick={actions.closeError}>Voltar para a build aberta</Btn>}</div></div>;
-  return <div className="stage"><div><h2 className="sub">Abra uma build para começar</h2><p>Um arquivo do Path of Building, um código ou o seu personagem.</p></div>
-    <div className="acts">{open}<Btn onClick={() => onImport('code')}>Importar código</Btn><Btn onClick={() => onImport('poe')}>Importar do PoE</Btn></div></div>;
+  return <div className="stage"><div><h2 className="sub">Abra uma build para começar</h2><p>Um arquivo do Path of Building, um código, um guia do Mobalytics ou o seu personagem.</p></div>
+    <div className="acts">{open}<Btn onClick={() => onImport('code')}>Importar código</Btn><Btn onClick={() => onImport('poe')}>Importar do PoE</Btn><Btn onClick={() => onImport('mobalytics')}>Importar do Mobalytics</Btn></div></div>;
 }
 
 export function App() {
@@ -79,12 +79,12 @@ export function App() {
     <header className="buildbar"><div className="who"><h1 id="who">{b?.name ?? 'POB Zen'}</h1>{b && <span className="cap">{b.ascendancy || b.class}, nível {b.level}</span>}<span className={`state${isDirty(s) && !s.busy ? ' dirty' : ''}`} role="status">{stateText(s)}</span></div>
       <Btn disabled={!ready || locked || !s.history.length} title={s.lastChange ? `Desfazer: ${s.lastChange}` : undefined} onClick={undo}>Desfazer</Btn>
       <Btn disabled={!ready || locked} title="Abre outra build só para comparar com esta. Ela não muda nem é salva." onClick={actions.askCompare}>Comparar</Btn>
-      <Menu label="Mais" onOpen={setMenu} items={[{ label: 'Abrir build', run: actions.pickFile, disabled: locked }, { label: 'Importar código', run: () => setImporting('code'), disabled: locked }, { label: 'Importar do PoE', run: () => setImporting('poe'), disabled: locked }, ...(b?.importHash ? [{ label: 'Atualizar do jogo', run: actions.updateFromGame, disabled: !ready || locked }] : []), { label: 'Salvar como', run: () => actions.save(true), disabled: !ready || locked }]} />
+      <Menu label="Mais" onOpen={setMenu} items={[{ label: 'Abrir build', run: actions.pickFile, disabled: locked }, { label: 'Importar código', run: () => setImporting('code'), disabled: locked }, { label: 'Importar do PoE', run: () => setImporting('poe'), disabled: locked }, { label: 'Importar do Mobalytics', run: () => setImporting('mobalytics'), disabled: locked }, ...(b?.importHash ? [{ label: 'Atualizar do jogo', run: actions.updateFromGame, disabled: !ready || locked }] : []), { label: 'Salvar como', run: () => actions.save(true), disabled: !ready || locked }]} />
       <Btn kind="primary" disabled={!ready || locked || (!isDirty(s) && !!s.filePath)} onClick={() => actions.save(false)}>Salvar</Btn></header>
     <Tabs label="Áreas da build" tabs={tabs} value={tab} onChange={setTab} controls="main" />
     {area}
     <div className="app-notices"><UpdateNotice />
     {s.notice && <div className={`notice app-notice ${s.notice.error ? 'bad' : 'info'}`} role={s.notice.error ? 'alert' : 'status'}><p>{s.notice.text}</p>{s.notice.action && <Btn onClick={s.notice.action.run}>{s.notice.action.label}</Btn>}<Btn kind="ghost" onClick={() => notice('')}>Fechar</Btn></div>}</div>
     <Live />
-    {importing === 'code' && <ImportCode onClose={closeImport} />}{importing === 'poe' && <ImportPoe onClose={closeImport} />}</>;
+    {importing === 'code' && <ImportCode onClose={closeImport} />}{importing === 'poe' && <ImportPoe onClose={closeImport} />}{importing === 'mobalytics' && <ImportMobalytics onClose={closeImport} />}</>;
 }

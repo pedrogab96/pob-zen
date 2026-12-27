@@ -26,6 +26,7 @@ sealed class MainWindow : Form
     readonly string? initialFile;
     GameHotkey? gameHotkey;
     readonly Shortcuts shortcuts = new(Path.Combine(DataFolder, "shortcuts.json"));
+    MobalyticsSite? mobalytics;
     readonly ItemOverlay overlay = new();
     readonly WorthLabels worthLabels = new();
     readonly BookList book = new();
@@ -164,6 +165,7 @@ sealed class MainWindow : Form
         router.On("restartEngine", _ => { engine.Stop(); engine.Start(); });
         router.On("pending", m => session.HasUnsavedChanges = (bool)m["value"]!);
         router.On("open", m => BeginInvoke(new Action(() => ChooseAndOpenBuild((bool?)m["compare"] ?? false))));
+        router.On("mobalyticsFetch", m => BeginInvoke(new Action(async () => await ReadGuide((string)m["url"]!))));
         router.On("poeSession", m => PostToScreen(new JsonObject { ["type"] = "poeSession", ["signedIn"] = poe.IsSignedIn }));
         router.On("poeSignOut", m => { poe.SignOut(); PostToScreen(new JsonObject { ["type"] = "poeSignedOut" }); });
         router.On("poeCharacters", m => _ = AskPoe(async () =>
@@ -330,6 +332,23 @@ sealed class MainWindow : Form
         catch (Exception e)
         {
             PostToScreen(new JsonObject { ["type"] = "poeError", ["text"] = "Algo deu errado ao falar com o site do jogo: " + e.GetType().Name + ": " + e.Message });
+        }
+    }
+
+    /// <summary>Reads a guide of mobalytics.gg and sends its build to the screen. A failure goes to the screen as text.</summary>
+    async Task ReadGuide(string address)
+    {
+        try
+        {
+            var build = await (mobalytics ??= new MobalyticsSite(this, DataFolder)).ReadAsync(address);
+            build["type"] = "mobalyticsBuild";
+            build["url"] = address;
+            PostToScreen(build);
+        }
+        catch (InvalidOperationException e) { PostToScreen(new JsonObject { ["type"] = "mobalyticsError", ["text"] = e.Message }); }
+        catch (Exception e)
+        {
+            PostToScreen(new JsonObject { ["type"] = "mobalyticsError", ["text"] = "Não consegui ler o guia: " + e.Message });
         }
     }
 
